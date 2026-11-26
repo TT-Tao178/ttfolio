@@ -1,14 +1,30 @@
 /**
- * 批量重命名页面（FR-17 / T-157~T-159）：
+ * 批量重命名页面（FR-17 / T-157~T-160）：
  * 选目录 → 列出条目 → 每行直接改新名 → 确认执行 → 会话内可撤销。
  *
- * 与原型一致的三个手感：
- *  ① 新名单元格只编辑主名，扩展名以灰色后缀固定在右侧；
- *  ② 聚焦时光标落在末尾，直接输入就是"在原名后追加"；
- *  ③ 冲突/非法在行内标出，存在冲突时不允许提交。
+ * 视觉约定（与项目其它页面一致）：
+ *  · 外层一张 Card，内容分「工具条 / 规则条 / 表格 / 吸底操作条」四段；
+ *  · 间距统一 8/12/16，颜色全部取 antd token，不写死色值（深色主题不掉色）；
+ *  · 冲突行整行淡红，状态列给可读原因，悬浮有完整说明。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Input, Segmented, Space, Table, Tag, Typography, message } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Divider,
+  Input,
+  InputNumber,
+  Segmented,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+  theme,
+} from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAppStore } from '@/app/store';
@@ -17,8 +33,6 @@ interface TreeNode {
   name: string;
   path: string;
   kind: 'file' | 'dir';
-  size?: number;
-  mtime?: string;
   symlink?: boolean;
   linkOutside?: boolean;
 }
@@ -40,6 +54,12 @@ interface BatchResp {
   rows: Array<{ from: string; to: string; status: string; reason?: string; resolvedTo?: string }>;
 }
 
+interface Status {
+  text: string;
+  tone: 'muted' | 'ok' | 'error';
+  hint?: string;
+}
+
 const splitName = (n: string): [string, string] => {
   const i = n.lastIndexOf('.');
   return i > 0 ? [n.slice(0, i), n.slice(i)] : [n, ''];
@@ -47,17 +67,22 @@ const splitName = (n: string): [string, string] => {
 
 const ILLEGAL = /[\\/:*?"<>|]/;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+const MAX_PATH = 260;
 
 export function RenamePage({ projectId, initialPath }: { projectId: string; initialPath: string }) {
+  const { token } = theme.useToken();
   const [dir, setDir] = useState(initialPath);
   const [kind, setKind] = useState<'file' | 'dir'>('file');
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [batchId, setBatchId] = useState<string | null>(null);
+  const [lastFailed, setLastFailed] = useState<BatchResp['failed']>([]);
+  const [autoSuffix, setAutoSuffix] = useState(false);
   const [find, setFind] = useState('');
   const [repl, setRepl] = useState('');
   const [seqStart, setSeqStart] = useState(1);
   const [seqPad, setSeqPad] = useState(2);
+  const forceReset = useRef(false);
   const openTab = useAppStore((s) => s.openTab);
 
   const tree = useQuery({
@@ -67,10 +92,10 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   });
 
   /**
-   * 只在"换目录/换模式/主动刷新"时重建行；
-   * 后台 refetch（窗口聚焦、SSE）不能把用户没提交的修改冲掉——否则改到一半会突然全灰。
+   * 只在"换目录/换模式/主动刷新/提交后"重建行。
+   * 后台 refetch（窗口聚焦、SSE）不能把用户没提交的修改冲掉——否则改到一半会突然全变回原名。
+   * 也刻意不在这里 setBatchId(null)：提交后正是走这条路径，清掉的话撤销按钮立刻变灰。
    */
-  const forceReset = useRef(false);
   useEffect(() => {
     if (!tree.data) return;
     const hasDirty = rows.some((r) => r.draft + r.ext !== r.name);
@@ -83,31 +108,41 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
         return { key: n.name, name: n.name, base, ext, draft: base, symlink: n.symlink };
       }),
     );
-    // 刻意不在这里 setBatchId(null)：提交后会 forceReset + refetch，
-    // 若在重建时清空，刚拿到的撤销凭据立刻失效（实测撤销按钮一直是灰的）。
     // rows 刻意不进依赖：它每次输入都会变，进依赖就成死循环
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree.data, kind]);
 
   const nameSet = useMemo(() => new Set(rows.map((r) => r.name.toLowerCase())), [rows]);
-
-  const statusOf = (r: Row): { text: string; color: string } | null => {
-    const full = r.draft + r.ext;
-    if (full === r.name) return null;
-    if (r.draft.trim() === '') return { text: '名字为空', color: 'error' };
-    if (ILLEGAL.test(full)) return { text: '非法字符', color: 'error' };
-    if (RESERVED.test(r.draft)) return { text: '保留名', color: 'error' };
-    if (/[ .]$/.test(r.draft)) return { text: '结尾不能是空格或点', color: 'error' };
-    if (nameSet.has(full.toLowerCase()) && full.toLowerCase() !== r.name.toLowerCase()) {
-      return { text: '目标已存在', color: 'error' };
+  const draftSet = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of rows) {
+      const k = (r.draft + r.ext).toLowerCase();
+      m.set(k, (m.get(k) ?? 0) + 1);
     }
-    const dup = rows.filter((x) => (x.draft + x.ext).toLowerCase() === full.toLowerCase());
-    if (dup.length > 1) return { text: '与其他项撞名', color: 'error' };
-    return { text: '可执行', color: 'success' };
+    return m;
+  }, [rows]);
+
+  /** 九类校验的"客户端即时反馈"：服务端执行前还会再判一次，以后者为准。 */
+  const statusOf = (r: Row): Status => {
+    const full = r.draft + r.ext;
+    if (full === r.name) return { text: '未改', tone: 'muted' };
+    if (r.draft.trim() === '') return { text: '名字为空', tone: 'error', hint: '新名不能只由扩展名组成' };
+    if (ILLEGAL.test(full)) return { text: '非法字符', tone: 'error', hint: '不能包含 \\ / : * ? " < > |' };
+    if (RESERVED.test(r.draft))
+      return { text: '保留名', tone: 'error', hint: 'CON、PRN、AUX、NUL 等是 Windows 保留名' };
+    if (/[ .]$/.test(r.draft))
+      return { text: '结尾非法', tone: 'error', hint: '结尾不能是空格或点，资源管理器会截断' };
+    if (r.draft.length > 255 || dir.length + full.length + 1 > MAX_PATH)
+      return { text: '过长', tone: 'error', hint: '名称超过 255 或完整路径超过 260' };
+    if (nameSet.has(full.toLowerCase()) && full.toLowerCase() !== r.name.toLowerCase())
+      return { text: '目标已存在', tone: 'error', hint: '目录里已经有同名条目，改名会覆盖它' };
+    if ((draftSet.get(full.toLowerCase()) ?? 0) > 1)
+      return { text: '与其他项撞名', tone: 'error', hint: '多行改成了同一个名字' };
+    return { text: '可执行', tone: 'ok' };
   };
 
   const dirty = rows.filter((r) => r.draft + r.ext !== r.name);
-  const conflicts = rows.filter((r) => statusOf(r)?.color === 'error');
+  const conflicts = rows.filter((r) => statusOf(r).tone === 'error');
 
   const applyReplace = () => {
     if (find === '') return;
@@ -130,21 +165,21 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
         projectId,
         dir,
         items: dirty.map((r) => ({ from: r.name, to: r.draft + r.ext })),
+        options: { autoSuffix },
       });
       if (res.blocked) {
-        message.error('存在冲突，已阻止执行');
-        setRows((prev) =>
-          prev.map((r) => {
-            const hit = res.rows.find((x) => x.from === r.name);
-            return hit && hit.status !== 'ok' ? { ...r, draft: splitName(hit.to)[0] } : r;
-          }),
-        );
+        const firstBad = res.rows.find((x) => x.status !== 'ok');
+        message.error(`服务端预检未通过：${firstBad?.reason ?? '存在冲突'}`);
         return;
       }
       setBatchId(res.batchId);
-      message.success(
-        `已重命名 ${res.ok} 个${res.failed.length > 0 ? `，失败 ${res.failed.length} 个` : ''}`,
-      );
+      setLastFailed(res.failed);
+      if (res.failed.length > 0) {
+        message.warning(`已重命名 ${res.ok} 个，失败 ${res.failed.length} 个`);
+      } else {
+        message.success(`已重命名 ${res.ok} 个`);
+      }
+      forceReset.current = true;
       await tree.refetch();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '执行失败');
@@ -160,6 +195,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
       await api.post('/api/fs/rename-batch/undo', { projectId, batchId });
       message.success('已撤销本次改名');
       setBatchId(null);
+      setLastFailed([]);
       forceReset.current = true;
       await tree.refetch();
     } catch (e) {
@@ -171,123 +207,223 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
 
   return (
     <div
-      style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, height: '100%', minHeight: 0 }}
+      style={{ padding: 16, height: '100%', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}
     >
       <div>
-        <Typography.Title level={4} style={{ margin: 0 }}>
+        <Typography.Title level={4} style={{ margin: 0, fontSize: 18 }}>
           批量重命名
         </Typography.Title>
-        <Typography.Text type="secondary">
-          选择目录后列出条目，直接在新名列里改；扩展名固定不参与输入。确认后才会真正改名。
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          选择目录后列出条目，直接在新名列里改；扩展名固定不参与输入，确认后才会真正改名。
         </Typography.Text>
       </div>
 
-      <Space wrap>
-        <Segmented
-          value={kind}
-          onChange={(v) => {
-            setKind(v as 'file' | 'dir');
-            setBatchId(null);
+      <Card
+        size="small"
+        styles={{ body: { padding: 0, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } }}
+        style={{
+          borderColor: token.colorBorderSecondary,
+          borderRadius: token.borderRadiusLG,
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {/* 工具条 */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            padding: '12px 14px',
+            borderBottom: `1px solid ${token.colorSplit}`,
           }}
-          options={[
-            { label: '文件', value: 'file' },
-            { label: '文件夹', value: 'dir' },
-          ]}
-        />
-        <Input
-          style={{ width: 340 }}
-          value={dir}
-          onChange={(e) => setDir(e.target.value)}
-          onPressEnter={() => void tree.refetch()}
-          placeholder="项目内目录，留空=项目根"
-        />
-        <Button
-          onClick={() => {
-            forceReset.current = true;
-            setBatchId(null);
-            void tree.refetch();
+        >
+          <Segmented
+            value={kind}
+            onChange={(v) => {
+              setKind(v as 'file' | 'dir');
+              setBatchId(null);
+              setLastFailed([]);
+            }}
+            options={[
+              { label: '文件', value: 'file' },
+              { label: '文件夹', value: 'dir' },
+            ]}
+          />
+          <Divider type="vertical" style={{ margin: 0 }} />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            目录
+          </Typography.Text>
+          <Input
+            style={{ width: 320 }}
+            value={dir}
+            onChange={(e) => setDir(e.target.value)}
+            onPressEnter={() => {
+              forceReset.current = true;
+              void tree.refetch();
+            }}
+            placeholder="项目内目录，留空=项目根"
+          />
+          <Button
+            onClick={() => {
+              forceReset.current = true;
+              setBatchId(null);
+              setLastFailed([]);
+              void tree.refetch();
+            }}
+            loading={tree.isFetching}
+          >
+            列出
+          </Button>
+          <div style={{ marginLeft: 'auto' }}>
+            <Button
+              type="text"
+              onClick={() =>
+                openTab({ kind: 'project', projectId, targetPath: null, subTab: 'files', scroll: 0 }, '文件')
+              }
+            >
+              返回文件页
+            </Button>
+          </div>
+        </div>
+
+        {/* 规则条 */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 14px',
+            background: token.colorFillQuaternary,
+            borderBottom: `1px solid ${token.colorSplit}`,
           }}
-          loading={tree.isFetching}
         >
-          列出
-        </Button>
-        <Button
-          onClick={() =>
-            openTab({ kind: 'project', projectId, targetPath: null, subTab: 'files', scroll: 0 }, '文件')
-          }
-        >
-          返回文件页
-        </Button>
-      </Space>
+          <Space size={8}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              替换
+            </Typography.Text>
+            <Input
+              size="small"
+              style={{ width: 150 }}
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="查找"
+            />
+            <Input
+              size="small"
+              style={{ width: 170 }}
+              value={repl}
+              onChange={(e) => setRepl(e.target.value)}
+              placeholder="替换为，留空=删除"
+            />
+            <Button size="small" onClick={applyReplace} disabled={find === ''}>
+              应用
+            </Button>
+          </Space>
 
-      <Space wrap size={8}>
-        <span style={{ fontSize: 12, color: 'var(--ant-color-text-secondary)' }}>替换</span>
-        <Input
-          size="small"
-          style={{ width: 140 }}
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder="查找"
-        />
-        <Input
-          size="small"
-          style={{ width: 140 }}
-          value={repl}
-          onChange={(e) => setRepl(e.target.value)}
-          placeholder="替换为"
-        />
-        <Button size="small" onClick={applyReplace}>
-          应用
-        </Button>
-        <span style={{ width: 12 }} />
-        <span style={{ fontSize: 12, color: 'var(--ant-color-text-secondary)' }}>序号</span>
-        <Input
-          size="small"
-          type="number"
-          style={{ width: 70 }}
-          value={seqStart}
-          onChange={(e) => setSeqStart(Number(e.target.value) || 1)}
-        />
-        <Input
-          size="small"
-          type="number"
-          style={{ width: 60 }}
-          value={seqPad}
-          onChange={(e) => setSeqPad(Math.max(1, Math.min(6, Number(e.target.value) || 1)))}
-        />
-        <Button size="small" onClick={applySeq}>
-          生成
-        </Button>
-        <Button size="small" onClick={reset}>
-          重置
-        </Button>
-      </Space>
+          <Divider type="vertical" style={{ margin: '0 4px' }} />
 
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-        <Table<Row>
-          size="small"
-          rowKey="key"
-          pagination={false}
-          dataSource={rows}
-          loading={tree.isLoading}
-          locale={{ emptyText: '这个目录下没有可改名的条目' }}
-          columns={[
-            {
-              title: '原名（只读）',
-              dataIndex: 'name',
-              width: '38%',
-              render: (v: string, r) => (
-                <Space size={6}>
-                  <Typography.Text code>{v}</Typography.Text>
-                  {r.symlink === true ? <Tag color="warning">链接</Tag> : null}
-                </Space>
+          <Space size={8}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              序号
+            </Typography.Text>
+            <InputNumber
+              size="small"
+              style={{ width: 74 }}
+              min={1}
+              value={seqStart}
+              onChange={(v) => setSeqStart(Number(v) || 1)}
+            />
+            <InputNumber
+              size="small"
+              style={{ width: 62 }}
+              min={1}
+              max={6}
+              value={seqPad}
+              onChange={(v) => setSeqPad(Number(v) || 1)}
+            />
+            <Button size="small" onClick={applySeq}>
+              生成
+            </Button>
+          </Space>
+
+          <Divider type="vertical" style={{ margin: '0 4px' }} />
+
+          <Space size={6}>
+            <Switch size="small" checked={autoSuffix} onChange={setAutoSuffix} />
+            <Typography.Text style={{ fontSize: 12 }}>冲突自动加序号</Typography.Text>
+          </Space>
+        </div>
+
+        {lastFailed.length > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ margin: '10px 14px 0' }}
+            message={`${lastFailed.length} 个文件改名失败`}
+            description={
+              <div style={{ fontSize: 12, lineHeight: 1.9 }}>
+                {lastFailed.slice(0, 5).map((f) => (
+                  <div key={f.from}>
+                    <Typography.Text code>{f.from}</Typography.Text> → {f.reason}
+                  </div>
+                ))}
+                {lastFailed.length > 5 ? <div>…还有 {lastFailed.length - 5} 条</div> : null}
+              </div>
+            }
+          />
+        ) : null}
+
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <Table<Row>
+            size="small"
+            rowKey="key"
+            pagination={false}
+            dataSource={rows}
+            loading={tree.isLoading}
+            rowClassName={(r) => (statusOf(r).tone === 'error' ? 'rp-row-error' : '')}
+            locale={{
+              emptyText: (
+                <div style={{ padding: '28px 0', color: token.colorTextTertiary, fontSize: 12 }}>
+                  这个目录下没有可改名的{kind === 'dir' ? '文件夹' : '文件'}
+                  <div style={{ marginTop: 4 }}>换个目录再点「列出」，或把目录留空看项目根。</div>
+                </div>
               ),
-            },
-            {
-              title: '新名（直接改）',
-              width: '42%',
-              render: (_v, r) => (
-                <Space.Compact style={{ width: '100%' }}>
+            }}
+            columns={[
+              {
+                title: '原名',
+                dataIndex: 'name',
+                width: '38%',
+                render: (v: string, r) => (
+                  <Space size={6}>
+                    <Typography.Text
+                      style={{
+                        fontFamily: 'Consolas, monospace',
+                        fontSize: 12,
+                        color: token.colorTextSecondary,
+                      }}
+                    >
+                      {v}
+                    </Typography.Text>
+                    {r.symlink === true ? (
+                      <Tooltip title="这是符号链接，改名只改链接本身，不会动它指向的目标">
+                        <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                          链接
+                        </Tag>
+                      </Tooltip>
+                    ) : null}
+                  </Space>
+                ),
+              },
+              {
+                title: '新名',
+                width: '40%',
+                render: (_v, r) => (
                   <Input
                     value={r.draft}
                     onChange={(e) =>
@@ -299,61 +435,83 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
                       const el = e.currentTarget;
                       requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length));
                     }}
+                    suffix={
+                      <span
+                        style={{
+                          color: token.colorTextTertiary,
+                          fontFamily: 'Consolas, monospace',
+                          fontSize: 12,
+                        }}
+                      >
+                        {r.ext || ''}
+                      </span>
+                    }
                   />
-                  <span
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      padding: '0 8px',
-                      border: '1px solid var(--ant-color-border)',
-                      borderLeft: 0,
-                      borderRadius: '0 6px 6px 0',
-                      color: 'var(--ant-color-text-tertiary)',
-                      fontFamily: 'Consolas, monospace',
-                      fontSize: 12,
-                      background: 'var(--ant-color-fill-quaternary)',
-                    }}
-                  >
-                    {r.ext || '—'}
-                  </span>
-                </Space.Compact>
-              ),
-            },
-            {
-              title: '状态',
-              width: '20%',
-              render: (_v, r) => {
-                const st = statusOf(r);
-                if (st === null) return <Typography.Text type="secondary">未改</Typography.Text>;
-                return <Tag color={st.color === 'error' ? 'red' : 'green'}>{st.text}</Tag>;
+                ),
               },
-            },
-          ]}
-        />
-      </div>
+              {
+                title: '状态',
+                width: '22%',
+                render: (_v, r) => {
+                  const st = statusOf(r);
+                  if (st.tone === 'muted')
+                    return (
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        未改
+                      </Typography.Text>
+                    );
+                  const tag = <Tag color={st.tone === 'ok' ? 'green' : 'red'}>{st.text}</Tag>;
+                  return st.hint !== undefined ? <Tooltip title={st.hint}>{tag}</Tooltip> : tag;
+                },
+              },
+            ]}
+          />
+        </div>
 
-      <Space>
-        <Typography.Text>
-          已修改 <b>{dirty.length}</b> 项 / 共 <b>{rows.length}</b> 项
-          {conflicts.length > 0 ? (
-            <Typography.Text type="danger"> · {conflicts.length} 项冲突</Typography.Text>
-          ) : null}
-        </Typography.Text>
-        <Button disabled={batchId === null} onClick={() => void undo()} loading={busy}>
-          撤销本次改名
-        </Button>
-        <Button
-          type="primary"
-          disabled={dirty.length === 0 || conflicts.length > 0}
-          loading={busy}
-          onClick={() => void commit()}
+        {/* 吸底操作条 */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '12px 14px',
+            borderTop: `1px solid ${token.colorSplit}`,
+          }}
         >
-          确认重命名
-        </Button>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          撤销只在本次会话有效，应用退出后不可用
-        </Typography.Text>
-      </Space>
+          <Typography.Text style={{ fontSize: 12 }}>
+            已修改 <b>{dirty.length}</b> 项 / 共 <b>{rows.length}</b> 项
+          </Typography.Text>
+          {conflicts.length > 0 ? (
+            <Tag color="red" style={{ marginInlineEnd: 0 }}>
+              {conflicts.length} 项冲突
+            </Tag>
+          ) : null}
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Button size="small" onClick={reset} disabled={dirty.length === 0}>
+              重置全部
+            </Button>
+            <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>
+              撤销只在本次会话有效
+            </Typography.Text>
+            <Button disabled={batchId === null} onClick={() => void undo()} loading={busy}>
+              撤销本次改名
+            </Button>
+            <Button
+              type="primary"
+              disabled={dirty.length === 0 || conflicts.length > 0}
+              loading={busy}
+              onClick={() => void commit()}
+            >
+              确认重命名
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <style>{`
+        .rp-row-error > td { background: ${token.colorErrorBg} !important; }
+        .rp-row-error:hover > td { background: ${token.colorErrorBgHover} !important; }
+      `}</style>
     </div>
   );
 }
