@@ -273,6 +273,22 @@ export const fsRenameSchema = z.object({
   confirm: z.boolean().optional(),
 });
 
+export const fsRenameBatchSchema = z.object({
+  projectId: z.string(),
+  /** 目标目录（项目内相对或绝对，交给 resolveInProject 守卫） */
+  dir: z.string().min(1),
+  items: z
+    .array(z.object({ from: z.string().min(1), to: z.string().min(1) }))
+    .min(1)
+    .max(20000),
+  options: z.object({ autoSuffix: z.boolean().optional() }).optional(),
+});
+
+export const fsRenameBatchUndoSchema = z.object({
+  projectId: z.string(),
+  batchId: z.string().min(1),
+});
+
 export const fsMoveSchema = z.object({
   projectId: z.string(),
   items: z.array(z.string()).min(1),

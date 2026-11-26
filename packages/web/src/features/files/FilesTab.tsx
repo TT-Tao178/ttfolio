@@ -185,6 +185,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
   // 这里消费一次——自动选中第一个文本文件（没有文本文件就选第一个文件）；用户主动回到
   // 文件列表（点面包屑「文件」/清空 targetPath）不会触发，保持上一轮"回列表"的行为。
   const pendingAuto = useAppStore((s) => s.pendingAutoOpenProject);
+  const openTab = useAppStore((s) => s.openTab);
   useEffect(() => {
     if (pendingAuto !== projectId) return;
     if (openPath !== null) {
@@ -376,6 +377,18 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
                 onClick={() => setNewEntry({ kind: 'dir' })}
                 title={newParent === '' ? '在项目根新建文件夹' : `在 ${newParent}/ 新建文件夹`}
               />
+              <Button
+                size="small"
+                onClick={() =>
+                  openTab(
+                    { kind: 'rename', projectId, targetPath: newParent, subTab: null, scroll: 0 },
+                    '批量重命名',
+                  )
+                }
+                title="列出当前目录下的条目，逐行改名"
+              >
+                批量重命名
+              </Button>
               <Button
                 size="small"
                 danger
