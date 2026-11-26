@@ -15,6 +15,7 @@ import {
   Divider,
   Input,
   InputNumber,
+  Progress,
   Segmented,
   Space,
   Switch,
@@ -75,7 +76,10 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   const [kind, setKind] = useState<'file' | 'dir'>('file');
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
-  const [batchId, setBatchId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const cancelRef = useRef(false);
+  /** 一次确认可能拆成多块提交，撤销要按相反顺序逐块回滚 */
+  const [batchIds, setBatchIds] = useState<string[]>([]);
   const [lastFailed, setLastFailed] = useState<BatchResp['failed']>([]);
   const [autoSuffix, setAutoSuffix] = useState(false);
   const [find, setFind] = useState('');
@@ -157,44 +161,93 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
 
   const reset = () => setRows((prev) => prev.map((r) => ({ ...r, draft: r.base })));
 
+  /**
+   * 分块提交（T-161）：每块 200 条，逐块 preflight + 执行。
+   * 为什么不用服务端任务队列：取消只需"不再发下一块"，进度也天然准确；
+   * 代价是一次操作会产多个 batchId，撤销按相反顺序逐块回滚即可。
+   */
+  const CHUNK = 200;
   const commit = async () => {
     if (dirty.length === 0 || conflicts.length > 0) return;
+    const all = dirty.map((r) => ({ from: r.name, to: r.draft + r.ext }));
+    const total = all.length;
+    cancelRef.current = false;
     setBusy(true);
+    setLastFailed([]);
+    setBatchIds([]);
+    setProgress({ done: 0, total });
+
+    const ids: string[] = [];
+    const failures: BatchResp['failed'] = [];
+    let okCount = 0;
+    let cancelled = false;
+
     try {
-      const res = await api.post<BatchResp>('/api/fs/rename-batch', {
-        projectId,
-        dir,
-        items: dirty.map((r) => ({ from: r.name, to: r.draft + r.ext })),
-        options: { autoSuffix },
-      });
-      if (res.blocked) {
-        const firstBad = res.rows.find((x) => x.status !== 'ok');
-        message.error(`服务端预检未通过：${firstBad?.reason ?? '存在冲突'}`);
-        return;
+      for (let i = 0; i < total; i += CHUNK) {
+        if (cancelRef.current) {
+          cancelled = true;
+          break;
+        }
+        const slice = all.slice(i, i + CHUNK);
+        try {
+          const res = await api.post<BatchResp>('/api/fs/rename-batch', {
+            projectId,
+            dir,
+            items: slice,
+            options: { autoSuffix },
+          });
+          if (res.blocked) {
+            const firstBad = res.rows.find((x) => x.status !== 'ok');
+            failures.push({
+              from: slice[0]?.from ?? '',
+              to: slice[0]?.to ?? '',
+              reason: `预检未通过：${firstBad?.reason ?? '存在冲突'}`,
+            });
+            break;
+          }
+          okCount += res.ok;
+          failures.push(...res.failed);
+          if (res.batchId !== null) ids.push(res.batchId);
+        } catch (e) {
+          failures.push({
+            from: slice[0]?.from ?? '',
+            to: slice[0]?.to ?? '',
+            reason: e instanceof Error ? e.message : '请求失败',
+          });
+          break;
+        }
+        setProgress({ done: Math.min(total, i + slice.length), total });
       }
-      setBatchId(res.batchId);
-      setLastFailed(res.failed);
-      if (res.failed.length > 0) {
-        message.warning(`已重命名 ${res.ok} 个，失败 ${res.failed.length} 个`);
+
+      setBatchIds(ids);
+      setLastFailed(failures);
+      if (cancelled) {
+        message.warning(`已取消：完成 ${okCount} 个，未处理 ${total - okCount - failures.length} 个`);
+      } else if (failures.length > 0) {
+        message.warning(`已重命名 ${okCount} 个，失败 ${failures.length} 个`);
       } else {
-        message.success(`已重命名 ${res.ok} 个`);
+        message.success(`已重命名 ${okCount} 个`);
       }
       forceReset.current = true;
       await tree.refetch();
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '执行失败');
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
   const undo = async () => {
-    if (batchId === null) return;
+    if (batchIds.length === 0) return;
     setBusy(true);
     try {
-      await api.post('/api/fs/rename-batch/undo', { projectId, batchId });
-      message.success('已撤销本次改名');
-      setBatchId(null);
+      let reverted = 0;
+      // 相反顺序回滚：后提交的先撤，避免名字互相占用
+      for (const id of [...batchIds].reverse()) {
+        await api.post('/api/fs/rename-batch/undo', { projectId, batchId: id });
+        reverted += 1;
+      }
+      message.success(`已撤销 ${reverted} 批改名`);
+      setBatchIds([]);
       setLastFailed([]);
       forceReset.current = true;
       await tree.refetch();
@@ -245,7 +298,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
             value={kind}
             onChange={(v) => {
               setKind(v as 'file' | 'dir');
-              setBatchId(null);
+              setBatchIds([]);
               setLastFailed([]);
             }}
             options={[
@@ -270,7 +323,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           <Button
             onClick={() => {
               forceReset.current = true;
-              setBatchId(null);
+              setBatchIds([]);
               setLastFailed([]);
               void tree.refetch();
             }}
@@ -300,6 +353,8 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
             padding: '10px 14px',
             background: token.colorFillQuaternary,
             borderBottom: `1px solid ${token.colorSplit}`,
+            opacity: busy ? 0.6 : 1,
+            pointerEvents: busy ? 'none' : 'auto',
           }}
         >
           <Space size={8}>
@@ -486,25 +541,41 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
               {conflicts.length} 项冲突
             </Tag>
           ) : null}
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button size="small" onClick={reset} disabled={dirty.length === 0}>
-              重置全部
-            </Button>
-            <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>
-              撤销只在本次会话有效
-            </Typography.Text>
-            <Button disabled={batchId === null} onClick={() => void undo()} loading={busy}>
-              撤销本次改名
-            </Button>
-            <Button
-              type="primary"
-              disabled={dirty.length === 0 || conflicts.length > 0}
-              loading={busy}
-              onClick={() => void commit()}
+          {progress !== null ? (
+            <div
+              style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, minWidth: 320 }}
             >
-              确认重命名
-            </Button>
-          </div>
+              <Progress
+                percent={Math.round((progress.done / Math.max(1, progress.total)) * 100)}
+                size="small"
+                style={{ width: 180, marginBottom: 0 }}
+                format={() => `${progress.done}/${progress.total}`}
+              />
+              <Button size="small" danger onClick={() => (cancelRef.current = true)}>
+                取消
+              </Button>
+            </div>
+          ) : (
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Button size="small" onClick={reset} disabled={dirty.length === 0 || busy}>
+                重置全部
+              </Button>
+              <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>
+                撤销只在本次会话有效
+              </Typography.Text>
+              <Button disabled={batchIds.length === 0 || busy} onClick={() => void undo()} loading={busy}>
+                撤销本次改名
+              </Button>
+              <Button
+                type="primary"
+                disabled={dirty.length === 0 || conflicts.length > 0}
+                loading={busy}
+                onClick={() => void commit()}
+              >
+                确认重命名
+              </Button>
+            </div>
+          )}
         </div>
       </Card>
 
