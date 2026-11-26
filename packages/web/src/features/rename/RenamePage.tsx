@@ -7,7 +7,7 @@
  *  ② 聚焦时光标落在末尾，直接输入就是"在原名后追加"；
  *  ③ 冲突/非法在行内标出，存在冲突时不允许提交。
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Input, Segmented, Space, Table, Tag, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -66,8 +66,16 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
       api.get<{ nodes: TreeNode[] }>(`/api/fs/tree?projectId=${projectId}&path=${encodeURIComponent(dir)}`),
   });
 
+  /**
+   * 只在"换目录/换模式/主动刷新"时重建行；
+   * 后台 refetch（窗口聚焦、SSE）不能把用户没提交的修改冲掉——否则改到一半会突然全灰。
+   */
+  const forceReset = useRef(false);
   useEffect(() => {
     if (!tree.data) return;
+    const hasDirty = rows.some((r) => r.draft + r.ext !== r.name);
+    if (hasDirty && !forceReset.current) return;
+    forceReset.current = false;
     const nodes = tree.data.nodes.filter((n) => (kind === 'dir' ? n.kind === 'dir' : n.kind === 'file'));
     setRows(
       nodes.map((n) => {
@@ -75,7 +83,10 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
         return { key: n.name, name: n.name, base, ext, draft: base, symlink: n.symlink };
       }),
     );
-    setBatchId(null);
+    // 刻意不在这里 setBatchId(null)：提交后会 forceReset + refetch，
+    // 若在重建时清空，刚拿到的撤销凭据立刻失效（实测撤销按钮一直是灰的）。
+    // rows 刻意不进依赖：它每次输入都会变，进依赖就成死循环
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree.data, kind]);
 
   const nameSet = useMemo(() => new Set(rows.map((r) => r.name.toLowerCase())), [rows]);
@@ -149,6 +160,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
       await api.post('/api/fs/rename-batch/undo', { projectId, batchId });
       message.success('已撤销本次改名');
       setBatchId(null);
+      forceReset.current = true;
       await tree.refetch();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '撤销失败');
@@ -173,7 +185,10 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
       <Space wrap>
         <Segmented
           value={kind}
-          onChange={(v) => setKind(v as 'file' | 'dir')}
+          onChange={(v) => {
+            setKind(v as 'file' | 'dir');
+            setBatchId(null);
+          }}
           options={[
             { label: '文件', value: 'file' },
             { label: '文件夹', value: 'dir' },
@@ -186,7 +201,14 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           onPressEnter={() => void tree.refetch()}
           placeholder="项目内目录，留空=项目根"
         />
-        <Button onClick={() => void tree.refetch()} loading={tree.isFetching}>
+        <Button
+          onClick={() => {
+            forceReset.current = true;
+            setBatchId(null);
+            void tree.refetch();
+          }}
+          loading={tree.isFetching}
+        >
           列出
         </Button>
         <Button
