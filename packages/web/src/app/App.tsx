@@ -25,6 +25,7 @@ import { DetailPanel } from '@/components/DetailPanel';
 import { StateView } from '@/components/StateView';
 import { Workbench } from '@/features/workbench/Workbench';
 import { ProjectPage } from '@/features/project/ProjectPage';
+import { RenamePage } from '@/features/rename/RenamePage';
 import { TrashPage } from '@/features/trash/TrashPage';
 import { ActivityPage } from '@/features/activity/ActivityPage';
 import { CompareView } from '@/features/compare/CompareView';
@@ -535,6 +536,11 @@ function Shell(): React.JSX.Element {
                         <Workbench subTab={activeTab.subTab} />
                       ) : activeTab.kind === 'project' && activeTab.projectId !== null ? (
                         <ProjectPage projectId={activeTab.projectId} subTab={activeTab.subTab} />
+                      ) : activeTab.kind === 'rename' ? (
+                        <RenamePage
+                          projectId={activeTab.projectId ?? ''}
+                          initialPath={activeTab.targetPath ?? ''}
+                        />
                       ) : activeTab.kind === 'trash' ? (
                         <TrashPage />
                       ) : activeTab.kind === 'activity' ? (

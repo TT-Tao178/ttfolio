@@ -320,6 +320,7 @@ function locSummary(loc: TabLocation, tabs: Tab[]): string {
   }
   if (loc.kind === 'settings') return '设置';
   if (loc.kind === 'trash') return '回收站';
+  if (loc.kind === 'rename') return '批量重命名';
   if (loc.kind === 'git' && loc.projectId !== null) {
     const name = tabs.find((t) => t.kind === 'project' && t.projectId === loc.projectId)?.title ?? '项目';
     return `${name} · ${loc.subTab === 'commit' ? `提交 ${loc.targetPath ?? ''}` : 'Git'}`;

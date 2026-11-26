@@ -17,7 +17,8 @@ export type TabKind =
   | 'activity'
   | 'compare'
   | 'doclib'
-  | 'plugins';
+  | 'plugins'
+  | 'rename';
 
 export interface TabLocation {
   kind: TabKind;

@@ -15,6 +15,8 @@ import {
   fsEntryCreateSchema,
   fsFileSaveSchema,
   fsMoveSchema,
+  fsRenameBatchSchema,
+  fsRenameBatchUndoSchema,
   fsRenameSchema,
 } from '@ttfolio/shared';
 import { MAX_TEXT_EDIT_BYTES, MAX_PREVIEW_BYTES } from '@ttfolio/shared';
@@ -23,6 +25,15 @@ import { recordRecentFile } from '../db/repo/metaRepo.js';
 import { gitStatusMarks } from '../core/gitfs.js';
 import { logActivity } from '../db/repo/metaRepo.js';
 import { currentActor } from '../core/actor.js';
+import { buildSteps, preflight, type RenameItem } from '../core/renameBatch.js';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * 会话内撤销表（T-156）：用户确认"撤销只在本次会话有效"，所以刻意只放内存——
+ * 进程退出即消失，不落库、不做持久化。上限 50 批，超出丢最旧的。
+ */
+const undoBatches = new Map<string, { projectId: string; dir: string; items: RenameItem[] }>();
+const UNDO_LIMIT = 50;
 
 const BINARY_EXTS = new Set([
   'png',
@@ -306,6 +317,157 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         source: 'api',
       });
       return ok({ path: relTo });
+    } catch (err) {
+      return fail(...toApiErrorTuple(err));
+    }
+  });
+
+  // ---- 批量重命名（FR-17 / T-156）：预检 → 两阶段执行 → 会话内撤销 ----
+  app.post('/api/fs/rename-batch', async (req) => {
+    const parsed = fsRenameBatchSchema.safeParse(req.body);
+    if (!parsed.success) return fail('BAD_REQUEST', '参数不合法');
+    const b = parsed.data;
+    try {
+      const dirGuarded = await resolveInProject(ctx.db(), b.projectId, b.dir, { mustExist: true });
+      if (fsx.statSafe(dirGuarded.real)?.isDir !== true) {
+        return fail('BAD_REQUEST', '目标不是目录');
+      }
+
+      // from/to 只能是单段名字，防止借改名做跨目录移动
+      for (const it of b.items) {
+        if (it.from.includes('/') || it.from.includes('\\') || it.to.includes('/') || it.to.includes('\\')) {
+          return fail('BAD_REQUEST', '批量改名只接受同目录内的名字，不支持路径分隔符');
+        }
+        assertSafeName(it.from);
+      }
+
+      const entries = await fsp.readdir(dirGuarded.real);
+      const rows = preflight(b.items, {
+        existing: entries,
+        dirPath: dirGuarded.real,
+        autoSuffix: b.options?.autoSuffix === true,
+      });
+
+      const blocked = rows.filter((r) => r.status !== 'ok' && r.status !== 'nochange');
+      if (blocked.length > 0) {
+        return ok({ blocked: true, rows });
+      }
+
+      const todo: RenameItem[] = rows
+        .filter((r) => r.status === 'ok')
+        .map((r) => ({ from: r.from, to: r.resolvedTo ?? r.to }));
+
+      if (todo.length === 0) return ok({ blocked: false, batchId: null, ok: 0, failed: [], rows });
+
+      // 仅大小写改名在 NTFS 上直接 rename 不生效，统一走临时名
+      const caseOnly = new Set(rows.filter((r) => r.caseOnly).map((r) => r.from));
+      const steps = buildSteps(todo);
+
+      const failed: Array<{ from: string; to: string; reason: string }> = [];
+      const failedKeys = new Set<number>();
+      const done: RenameItem[] = [];
+      for (const s of steps) {
+        const absFrom = path.join(dirGuarded.real, s.from);
+        const absTo = path.join(dirGuarded.real, s.to);
+        try {
+          if (caseOnly.has(s.from)) {
+            const tmp = `${absFrom}.case-${randomUUID().slice(0, 8)}`;
+            fsx.renameSync(absFrom, tmp);
+            fsx.renameSync(tmp, absTo);
+          } else {
+            fsx.renameSync(absFrom, absTo);
+          }
+          fsx.markSelfWrite(absTo);
+          done.push(s);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          failed.push({ from: s.from, to: s.to, reason });
+          failedKeys.add(s.key);
+        }
+      }
+
+      // 只把"语义改名"记进撤销表：buildSteps 里的临时名中转（xxx.ttmp-N）是实现细节，
+      // 记进去会导致撤销时去改一个早就不存在的临时文件（实测会把文件留在 .ttmp 状态）。
+      // 按步骤 key 判定：一项成功 = 它参与的步骤没有失败，且最终目标确实落在目录里。
+      // 这样互换（原名仍在，只是换了内容）和循环（借过临时名）都能被正确纳入撤销表。
+      const afterNames = new Set(await fsp.readdir(dirGuarded.real));
+      const applied: RenameItem[] = todo.filter((t, key) => !failedKeys.has(key) && afterNames.has(t.to));
+
+      const batchId = randomUUID();
+      undoBatches.set(batchId, { projectId: b.projectId, dir: dirGuarded.real, items: applied });
+      while (undoBatches.size > UNDO_LIMIT) {
+        const oldest = undoBatches.keys().next().value;
+        if (oldest === undefined) break;
+        undoBatches.delete(oldest);
+      }
+
+      if (applied.length > 0) {
+        logActivity(ctx.db(), {
+          kind: 'fs.rename',
+          level: 'L2',
+          projectId: b.projectId,
+          targetPath: dirGuarded.real,
+          detail: { batchId, count: applied.length, items: applied },
+          actor: currentActor().actor,
+        });
+        const rels: string[] = [];
+        for (const d of applied) {
+          for (const name of [d.from, d.to]) {
+            rels.push(
+              path
+                .relative(dirGuarded.projectRoot, path.join(dirGuarded.real, name))
+                .split(path.sep)
+                .join('/'),
+            );
+          }
+        }
+        ctx.changes.publish({ projectId: b.projectId, relPaths: rels, kind: 'update', source: 'api' });
+      }
+
+      return ok({
+        blocked: false,
+        batchId: applied.length > 0 ? batchId : null,
+        ok: applied.length,
+        failed,
+        rows,
+      });
+    } catch (err) {
+      return fail(...toApiErrorTuple(err));
+    }
+  });
+
+  app.post('/api/fs/rename-batch/undo', async (req) => {
+    const parsed = fsRenameBatchUndoSchema.safeParse(req.body);
+    if (!parsed.success) return fail('BAD_REQUEST', '参数不合法');
+    const b = parsed.data;
+    const batch = undoBatches.get(b.batchId);
+    if (!batch || batch.projectId !== b.projectId) {
+      return fail('NOT_FOUND', '这批改名已不可撤销（会话已结束或已撤销过）');
+    }
+    try {
+      const reverse: RenameItem[] = batch.items.map((i) => ({ from: i.to, to: i.from }));
+      const steps = buildSteps(reverse);
+      const failed: Array<{ from: string; to: string; reason: string }> = [];
+      const done: RenameItem[] = [];
+      for (const s of steps) {
+        try {
+          fsx.renameSync(path.join(batch.dir, s.from), path.join(batch.dir, s.to));
+          fsx.markSelfWrite(path.join(batch.dir, s.to));
+          done.push(s);
+        } catch (err) {
+          failed.push({ from: s.from, to: s.to, reason: err instanceof Error ? err.message : String(err) });
+        }
+      }
+      if (failed.length === 0) undoBatches.delete(b.batchId);
+      logActivity(ctx.db(), {
+        kind: 'fs.rename',
+        level: 'L2',
+        projectId: b.projectId,
+        targetPath: batch.dir,
+        detail: { batchId: b.batchId, undo: true, count: done.length, items: done },
+        actor: currentActor().actor,
+      });
+      return ok({ ok: done.length, failed });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
