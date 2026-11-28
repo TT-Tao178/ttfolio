@@ -15,6 +15,7 @@ import {
   Divider,
   Input,
   InputNumber,
+  Modal,
   Progress,
   Segmented,
   Space,
@@ -67,6 +68,8 @@ const splitName = (n: string): [string, string] => {
 };
 
 const ILLEGAL = /[\\/:*?"<>|]/;
+/** 超过这个条数关闭行内编辑（FR-17.9）：2 万个输入框会把 DOM 拖死 */
+const OVERSIZE = 20000;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const MAX_PATH = 260;
 
@@ -145,6 +148,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
     return { text: '可执行', tone: 'ok' };
   };
 
+  const oversize = rows.length > OVERSIZE;
   const dirty = rows.filter((r) => r.draft + r.ext !== r.name);
   const conflicts = rows.filter((r) => statusOf(r).tone === 'error');
 
@@ -167,8 +171,48 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
    * 代价是一次操作会产多个 batchId，撤销按相反顺序逐块回滚即可。
    */
   const CHUNK = 200;
+  /** 改文件夹名前问一句"会影响多少文件"（FR-17.9 / T-163） */
+  const confirmDirImpact = async (): Promise<boolean> => {
+    if (kind !== 'dir' || dirty.length === 0) return true;
+    try {
+      const res = await api.post<{
+        counts: Record<string, { files: number; bytes: number; truncated: boolean }>;
+      }>('/api/fs/count-tree', { projectId, dir, names: dirty.map((r) => r.name) });
+      const list = Object.values(res.counts);
+      const files = list.reduce((a, c) => a + c.files, 0);
+      const bytes = list.reduce((a, c) => a + c.bytes, 0);
+      const truncated = list.some((c) => c.truncated);
+      if (files === 0 && !truncated) return true;
+      const size =
+        bytes > 1048576
+          ? `${(bytes / 1048576).toFixed(1)} MB`
+          : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return await new Promise<boolean>((resolve) => {
+        Modal.confirm({
+          title: `将影响 ${dirty.length} 个文件夹`,
+          content: (
+            <div style={{ fontSize: 13, lineHeight: 1.8 }}>
+              其下共 <b>{files}</b> 个文件（{size}）。改名后这些文件的路径全部变化， Git 会识别为
+              rename，但外部引用（IDE 配置、脚本路径）可能失效。
+              {truncated ? (
+                <div style={{ color: '#b45309' }}>统计未完成：目录太大，实际数量可能更多。</div>
+              ) : null}
+            </div>
+          ),
+          okText: '继续改名',
+          cancelText: '取消',
+          onOk: () => resolve(true),
+          onCancel: () => resolve(false),
+        });
+      });
+    } catch {
+      return true; // 统计失败不阻断，下面正常走
+    }
+  };
+
   const commit = async () => {
     if (dirty.length === 0 || conflicts.length > 0) return;
+    if (!(await confirmDirImpact())) return;
     const all = dirty.map((r) => ({ from: r.name, to: r.draft + r.ext }));
     const total = all.length;
     cancelRef.current = false;
@@ -413,6 +457,16 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
             <Typography.Text style={{ fontSize: 12 }}>冲突自动加序号</Typography.Text>
           </Space>
         </div>
+
+        {oversize ? (
+          <Alert
+            type="info"
+            showIcon
+            style={{ margin: '10px 14px 0' }}
+            message={`条目超过 ${OVERSIZE.toLocaleString()} 条，已关闭逐行编辑`}
+            description="这个目录太大，逐行改会卡死。请改用上方「替换 / 序号」这类规则批量生成，再一次性确认。"
+          />
+        ) : null}
 
         {lastFailed.length > 0 ? (
           <Alert

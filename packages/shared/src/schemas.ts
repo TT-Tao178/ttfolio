@@ -275,8 +275,8 @@ export const fsRenameSchema = z.object({
 
 export const fsRenameBatchSchema = z.object({
   projectId: z.string(),
-  /** 目标目录（项目内相对或绝对，交给 resolveInProject 守卫） */
-  dir: z.string().min(1),
+  /** 目标目录（项目内相对或绝对，交给 resolveInProject 守卫）；空串 = 项目根 */
+  dir: z.string(),
   items: z
     .array(z.object({ from: z.string().min(1), to: z.string().min(1) }))
     .min(1)
