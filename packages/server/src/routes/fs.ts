@@ -26,13 +26,17 @@ import { gitStatusMarks } from '../core/gitfs.js';
 import { logActivity } from '../db/repo/metaRepo.js';
 import { currentActor } from '../core/actor.js';
 import { buildSteps, preflight, type RenameItem } from '../core/renameBatch.js';
+import { applyRenameSideEffects } from '../core/renameSideEffects.js';
 import { randomUUID } from 'node:crypto';
 
 /**
  * 会话内撤销表（T-156）：用户确认"撤销只在本次会话有效"，所以刻意只放内存——
  * 进程退出即消失，不落库、不做持久化。上限 50 批，超出丢最旧的。
  */
-const undoBatches = new Map<string, { projectId: string; dir: string; items: RenameItem[] }>();
+const undoBatches = new Map<
+  string,
+  { projectId: string; dir: string; dirRel: string; items: RenameItem[] }
+>();
 const UNDO_LIMIT = 50;
 
 const BINARY_EXTS = new Set([
@@ -393,8 +397,25 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
       const afterNames = new Set(await fsp.readdir(dirGuarded.real));
       const applied: RenameItem[] = todo.filter((t, key) => !failedKeys.has(key) && afterNames.has(t.to));
 
+      const dirRel = dirGuarded.relToRoot.split(path.sep).join('/');
+
+      // 联动失效（T-162）：缩略图改名 / 媒体索引 / 最近打开 / 搜索索引。
+      // 必须在"改名已落盘"之后跑，且只处理真正成功的项。
+      if (applied.length > 0) {
+        try {
+          applyRenameSideEffects(ctx.db(), {
+            thumbsDir: ctx.layout.thumbsDir,
+            projectId: b.projectId,
+            dirRel,
+            items: applied,
+          });
+        } catch {
+          /* 联动失败不回滚改名（文件已经在磁盘上改好了），下次分析会重建索引 */
+        }
+      }
+
       const batchId = randomUUID();
-      undoBatches.set(batchId, { projectId: b.projectId, dir: dirGuarded.real, items: applied });
+      undoBatches.set(batchId, { projectId: b.projectId, dir: dirGuarded.real, dirRel, items: applied });
       while (undoBatches.size > UNDO_LIMIT) {
         const oldest = undoBatches.keys().next().value;
         if (oldest === undefined) break;
@@ -456,6 +477,19 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
           done.push(s);
         } catch (err) {
           failed.push({ from: s.from, to: s.to, reason: err instanceof Error ? err.message : String(err) });
+        }
+      }
+      // 撤销同样要回滚联动索引（反向映射）
+      if (done.length > 0) {
+        try {
+          applyRenameSideEffects(ctx.db(), {
+            thumbsDir: ctx.layout.thumbsDir,
+            projectId: b.projectId,
+            dirRel: batch.dirRel,
+            items: done.map((d) => ({ from: d.to, to: d.from })),
+          });
+        } catch {
+          /* 同上：索引可在下次分析重建 */
         }
       }
       if (failed.length === 0) undoBatches.delete(b.batchId);
