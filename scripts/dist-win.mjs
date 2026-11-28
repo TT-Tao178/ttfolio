@@ -26,6 +26,9 @@ const steps = [
   // 只重建 better-sqlite3：node-pty 是 N-API 预编译二进制（Electron 运行时可直接加载，
   // 已在 Electron 内实测）；--only 避免 electron-rebuild 连带用 node-gyp 重编它
   ['electron-rebuild', 'npx', ['electron-rebuild', '-f', '-o', 'better-sqlite3']],
+  // 重编"看起来成功但实际没换"是真实事故（旧 .node 被占用 → EPERM 被吞）。
+  // 这里用 Electron 真的开一次内存库来断言，不过就立即中止，别把坏包打出来。
+  ['abi-check-electron', 'node', ['scripts/check-abi.mjs', '--for=electron']],
   ['electron-builder', 'npx', ['electron-builder', '--win', 'nsis']],
   ['verify-dist-electron', 'node', ['scripts/verify-dist-electron.mjs']],
 ];

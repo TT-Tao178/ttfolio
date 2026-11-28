@@ -15,14 +15,36 @@ npm install
 npm run dev        # 后端 127.0.0.1:7717 + 前端 localhost:5173
 ```
 
+### 原生模块 ABI（打包的人一定要看）
+
+`better-sqlite3` 是 C++ 编译的 `.node`，只能匹配一个 `NODE_MODULE_VERSION`：
+
+| 运行时      | ABI |
+| ----------- | --- |
+| Node 22     | 127 |
+| Electron 44 | 149 |
+
+磁盘上只有一份文件，**谁最后编译就归谁**：`npm rebuild` 归 Node，`electron-rebuild` 归 Electron。
+跑错宿主的报错是「was compiled against a different Node.js version」，看起来像库损坏，
+其实是 ABI 不匹配，**不要去删数据库**。
+
+```bash
+node scripts/check-abi.mjs --fix                  # 修复到当前 Node
+node scripts/check-abi.mjs --for=electron --fix   # 修复到 Electron（打包前）
+```
+
+`predev` / `pretest` / `pretest:e2e` 已自动挂上检查（不匹配就重编）；`npm run dist:win`
+在 `electron-rebuild` 之后会**真的用 Electron 打开一次内存库**做断言，不过就立即中止，
+不会把坏包打出来。
+
 提交前请通过全部本地门禁（本项目无 CI，门禁靠自觉执行）：
 
-| 命令 | 要求 |
-| --- | --- |
-| `npm run typecheck` | 零错误 |
-| `npm run lint` | 零警告（`--max-warnings 0`） |
-| `npm test` | 全部通过 |
-| `npm run format:check` | 通过 |
+| 命令                   | 要求                         |
+| ---------------------- | ---------------------------- |
+| `npm run typecheck`    | 零错误                       |
+| `npm run lint`         | 零警告（`--max-warnings 0`） |
+| `npm test`             | 全部通过                     |
+| `npm run format:check` | 通过                         |
 
 ## 提交规范
 

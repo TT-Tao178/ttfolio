@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 第 117 轮：原生模块 ABI 自动化守卫（1 + 3）
+
+- 起因：连续两轮被 `NODE_MODULE_VERSION 149 vs 127` 咬到，其中一次是 `electron-rebuild`
+  报 EPERM 被当成功，打出的包启动即崩（靠 verify-dist 兜住）。
+- 新增 `scripts/check-abi.mjs`：
+  · **真的开一次内存库**（`new Database(':memory:')` + 一次查询），不是只看 require；
+  · 用目标运行时跑探针：Node 用自身，Electron 用 `ELECTRON_RUN_AS_NODE=1` 起 electron.exe；
+  · `--fix` 自动重编；Windows 上遇到 .node 被占用（EPERM）会先把旧文件挪走再重试，成功后再删。
+  · 两个方向都实测：127 → 149（electron）→ 127（node），全部自愈成功。
+- 挂载：`predev` / `pretest` / `pretest:e2e` 自动检查修复；`dist:win` 在 electron-rebuild 之后
+  加一道 `--for=electron` 断言，不过就中止，避免把"重编没生效"的坏包打出来。
+- CONTRIBUTING 增一节「原生模块 ABI」，写明 127/149、切换方式与"别删数据库"的提醒。
+
 ## 第 116 轮：版本号回调为 0.7.1 并重新发版
 
 - 用户要求该功能按 0.7.x 补丁系列发布，不占 0.8.0。已把 package/服务端版本与 CHANGELOG 标题统一改为 0.7.1。

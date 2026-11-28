@@ -18,7 +18,7 @@
     "test": "vitest run",
     "format": "prettier --write \"packages/*/src/**/*.{ts,tsx}\" \"scripts/**/*.mjs\" \"electron/**/*.cjs\"",
     "format:check": "prettier --check \"packages/*/src/**/*.{ts,tsx}\" \"scripts/**/*.mjs\" \"electron/**/*.cjs\"",
-    "pretest:e2e": "npm run build",
+    "pretest:e2e": "node scripts/check-abi.mjs --fix --quiet && npm run build",
     "test:e2e": "playwright test",
     "migrate": "node scripts/migrate.mjs",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
@@ -26,7 +26,11 @@
     "verify": "node scripts/verify.mjs",
     "build:server": "node scripts/build-server.mjs",
     "dist:win": "node scripts/dist-win.mjs",
-    "release:verify": "node scripts/verify-release.mjs"
+    "release:verify": "node scripts/verify-release.mjs",
+    "predev": "node scripts/check-abi.mjs --fix --quiet",
+    "pretest": "node scripts/check-abi.mjs --fix --quiet",
+    "abi:node": "node scripts/check-abi.mjs --fix",
+    "abi:electron": "node scripts/check-abi.mjs --for=electron --fix"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.0",
