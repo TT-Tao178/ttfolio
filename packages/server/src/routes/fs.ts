@@ -70,6 +70,46 @@ const BINARY_EXTS = new Set([
   'ai',
 ]);
 
+/**
+ * 有界递归统计（T-163）：给"改文件夹名会影响多少文件"用。
+ * 大目录可能几万文件，必须带时间预算——超时就如实返回 truncated，
+ * 而不是让安装请求挂在那里。
+ */
+function countTreeBounded(
+  root: string,
+  budgetMs: number,
+): { files: number; bytes: number; truncated: boolean } {
+  const started = Date.now();
+  let files = 0;
+  let bytes = 0;
+  let visited = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    if (visited % 200 === 0 && Date.now() - started > budgetMs) {
+      return { files, bytes, truncated: true };
+    }
+    const cur = stack.pop();
+    if (cur === undefined) break;
+    let entries;
+    try {
+      entries = fsx.listEntries(cur);
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      visited += 1;
+      const abs = path.join(cur, e.name);
+      if (e.isDir) {
+        stack.push(abs);
+      } else if (e.isFile) {
+        files += 1;
+        bytes += fsx.statSafe(abs)?.size ?? 0;
+      }
+    }
+  }
+  return { files, bytes, truncated: false };
+}
+
 export const fsRoutes: FastifyPluginAsync = async (app) => {
   const ctx = app.ttfolio as AppContext;
 
@@ -321,6 +361,30 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         source: 'api',
       });
       return ok({ path: relTo });
+    } catch (err) {
+      return fail(...toApiErrorTuple(err));
+    }
+  });
+
+  // ---- 目录影响统计（T-163）：改文件夹名前问一句"会影响多少文件" ----
+  app.post('/api/fs/count-tree', async (req) => {
+    const body = req.body as { projectId?: string; dir?: string; names?: string[] } | undefined;
+    if (body?.projectId === undefined || !Array.isArray(body.names)) {
+      return fail('BAD_REQUEST', '参数不合法');
+    }
+    try {
+      const dirGuarded = await resolveInProject(ctx.db(), body.projectId, body.dir ?? '', {
+        mustExist: true,
+      });
+      const result: Record<string, { files: number; bytes: number; truncated: boolean }> = {};
+      for (const name of body.names.slice(0, 200)) {
+        if (name.includes('/') || name.includes('\\') || name === '..') continue;
+        const abs = path.join(dirGuarded.real, name);
+        const st = fsx.statSafe(abs);
+        if (st?.isDir !== true) continue;
+        result[name] = countTreeBounded(abs, 1500);
+      }
+      return ok({ counts: result });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
