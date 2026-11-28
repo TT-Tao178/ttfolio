@@ -73,6 +73,50 @@ const OVERSIZE = 20000;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const MAX_PATH = 260;
 
+/**
+ * 行内单元格做成 memo：451 行时，每次按键若重渲染全部 antd Input，
+ * 实测 5 个字符要 1 秒（明显卡顿）。只让"正在改的那一行"重渲染。
+ */
+const NameCell = React.memo(function NameCell({
+  row,
+  onChange,
+  readOnly,
+  extColor,
+}: {
+  row: Row;
+  onChange: (key: string, value: string) => void;
+  readOnly: boolean;
+  extColor: string;
+}) {
+  return (
+    <Input
+      readOnly={readOnly}
+      value={row.draft}
+      onChange={(e) => onChange(row.key, e.target.value)}
+      onFocus={(e) => {
+        const el = e.currentTarget;
+        requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length));
+      }}
+      suffix={
+        <span style={{ color: extColor, fontFamily: 'Consolas, monospace', fontSize: 12 }}>
+          {row.ext || ''}
+        </span>
+      }
+    />
+  );
+});
+
+const StatusCell = React.memo(function StatusCell({ status }: { status: Status }) {
+  if (status.tone === 'muted')
+    return (
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        未改
+      </Typography.Text>
+    );
+  const tag = <Tag color={status.tone === 'ok' ? 'green' : 'red'}>{status.text}</Tag>;
+  return status.hint !== undefined ? <Tooltip title={status.hint}>{tag}</Tooltip> : tag;
+});
+
 export function RenamePage({ projectId, initialPath }: { projectId: string; initialPath: string }) {
   const { token } = theme.useToken();
   const [dir, setDir] = useState(initialPath);
@@ -92,10 +136,14 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   const forceReset = useRef(false);
   const openTab = useAppStore((s) => s.openTab);
 
+  // 用 /api/fs/entries 而不是 /api/fs/tree：后者逐条 stat 且截断 2000 条，
+  // 会让"2 万条降级"永远触发不了；这个接口只读名字，万级也很快。
   const tree = useQuery({
-    queryKey: ['rename-tree', projectId, dir, kind],
+    queryKey: ['rename-entries', projectId, dir, kind],
     queryFn: () =>
-      api.get<{ nodes: TreeNode[] }>(`/api/fs/tree?projectId=${projectId}&path=${encodeURIComponent(dir)}`),
+      api.get<{ nodes: TreeNode[]; total: number; truncated: boolean }>(
+        `/api/fs/entries?projectId=${projectId}&path=${encodeURIComponent(dir)}`,
+      ),
   });
 
   /**
@@ -164,6 +212,11 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   };
 
   const reset = () => setRows((prev) => prev.map((r) => ({ ...r, draft: r.base })));
+
+  /** 稳定引用，配合 NameCell 的 memo，避免每次按键都重建整表 */
+  const onDraft = React.useCallback((key: string, value: string) => {
+    setRows((prev) => prev.map((x) => (x.key === key ? { ...x, draft: value } : x)));
+  }, []);
 
   /**
    * 分块提交（T-161）：每块 200 条，逐块 preflight + 执行。
@@ -487,11 +540,21 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           />
         ) : null}
 
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        <div data-testid="rp-table-wrap" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <Table<Row>
             size="small"
             rowKey="key"
-            pagination={false}
+            // 分页是性能手段：一次性渲染 451 行时，每次按键要 ~150ms；
+            // 每页 100 行后单页重渲染量降到 1/4.5，打字才跟手（状态仍存在全量 rows 里）
+            pagination={{
+              defaultPageSize: 100,
+              pageSizeOptions: [50, 100, 200, 500],
+              showSizeChanger: true,
+              size: 'small',
+              showTotal: (t) => `共 ${t} 项`,
+              // 分页放表格右上角：放在底部会被内部滚动区吃掉，用户根本看不到
+              position: ['topRight'],
+            }}
             dataSource={rows}
             loading={tree.isLoading}
             rowClassName={(r) => (statusOf(r).tone === 'error' ? 'rp-row-error' : '')}
@@ -533,45 +596,18 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
                 title: '新名',
                 width: '40%',
                 render: (_v, r) => (
-                  <Input
-                    value={r.draft}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((x) => (x.key === r.key ? { ...x, draft: e.target.value } : x)),
-                      )
-                    }
-                    onFocus={(e) => {
-                      const el = e.currentTarget;
-                      requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length));
-                    }}
-                    suffix={
-                      <span
-                        style={{
-                          color: token.colorTextTertiary,
-                          fontFamily: 'Consolas, monospace',
-                          fontSize: 12,
-                        }}
-                      >
-                        {r.ext || ''}
-                      </span>
-                    }
+                  <NameCell
+                    row={r}
+                    onChange={onDraft}
+                    readOnly={oversize}
+                    extColor={token.colorTextTertiary}
                   />
                 ),
               },
               {
                 title: '状态',
                 width: '22%',
-                render: (_v, r) => {
-                  const st = statusOf(r);
-                  if (st.tone === 'muted')
-                    return (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        未改
-                      </Typography.Text>
-                    );
-                  const tag = <Tag color={st.tone === 'ok' ? 'green' : 'red'}>{st.text}</Tag>;
-                  return st.hint !== undefined ? <Tooltip title={st.hint}>{tag}</Tooltip> : tag;
-                },
+                render: (_v, r) => <StatusCell status={statusOf(r)} />,
               },
             ]}
           />

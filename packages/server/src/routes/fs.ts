@@ -366,6 +366,27 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
+  // ---- 轻量列目录（批量重命名专用）：只要名字与类型，不做 stat，能扛万级 ----
+  // 文件树的 /api/fs/tree 会逐条 stat 并截断到 2000 条（给树用够了），
+  // 但改名页需要"这个目录到底有多少条"，否则 2 万条降级永远触发不了。
+  app.get('/api/fs/entries', async (req) => {
+    const q = req.query as { projectId?: string; path?: string };
+    if (q.projectId === undefined) return fail('BAD_REQUEST', '缺少 projectId');
+    try {
+      const guarded = await resolveInProject(ctx.db(), q.projectId, q.path ?? '', { mustExist: true });
+      const all = fsx.listEntries(guarded.real);
+      const LIMIT = 50000;
+      const nodes = all.slice(0, LIMIT).map((e) => ({
+        name: e.name,
+        kind: e.isDir ? 'dir' : 'file',
+        symlink: e.isSymlink ? true : undefined,
+      }));
+      return ok({ nodes, total: all.length, truncated: all.length > LIMIT });
+    } catch (err) {
+      return fail(...toApiErrorTuple(err));
+    }
+  });
+
   // ---- 目录影响统计（T-163）：改文件夹名前问一句"会影响多少文件" ----
   app.post('/api/fs/count-tree', async (req) => {
     const body = req.body as { projectId?: string; dir?: string; names?: string[] } | undefined;
