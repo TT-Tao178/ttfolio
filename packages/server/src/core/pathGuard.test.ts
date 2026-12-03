@@ -78,6 +78,29 @@ describe('guardPath', () => {
     await fsp.rm(root, { recursive: true, force: true });
   });
 
+  it('白名单根是 junction/短名形式时仍能命中（CI 上真实踩过）', async () => {
+    // GitHub Actions 的 os.tmpdir() 是 8.3 短名（RUNNER~1），realpath 后变成长名，
+    // 若直接拿未规范化的根去比，合法文件会被判越界。junction 能稳定复现同类情形。
+    const real = await tmpDir();
+    await fsp.writeFile(path.join(real, 'a.txt'), 'x');
+    const link = `${real}-link`;
+    let linked = true;
+    try {
+      await fsp.symlink(real, link, 'junction');
+    } catch {
+      linked = false; // 无权限建 junction 的环境（非管理员/非 Windows）跳过
+    }
+    if (linked) {
+      const g = await guardPath(
+        { userPath: path.join(real, 'a.txt'), allowedRoots: [link] },
+        { mustExist: true },
+      );
+      expect(g.relToRoot).toBe('a.txt');
+      await fsp.rm(link, { recursive: true, force: true });
+    }
+    await fsp.rm(real, { recursive: true, force: true });
+  });
+
   it('拒绝越界（..）', async () => {
     const root = await tmpDir();
     const outside = await tmpDir();
