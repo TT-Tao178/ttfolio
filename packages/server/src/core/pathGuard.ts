@@ -127,11 +127,18 @@ export async function guardPath(req: PathGuardRequest, opts: { mustExist: boolea
     assertNoWindowsPathHazards(ancestorReal);
     const hit = inRoots(allowedRoots, ancestorReal);
     if (!hit) throw new AppError('PATH_OUT_OF_SCOPE', '目标路径不在任何已登记目录内');
-    const rel = path.relative(ancestorReal, abs).split(path.sep).join('/');
+    // 祖先已规范化，但 abs 还是用户原样（可能含 8.3 短名）——直接 relative 会算出 ../..，
+    // 于是合法的新建目标被判越界（CI 上就是这条挂的）。先把尾巴接回规范祖先。
+    const tail = path.relative(ancestor, abs);
+    if (path.isAbsolute(tail) || tail.split(path.sep).includes('..')) {
+      throw new AppError('PATH_OUT_OF_SCOPE', '目标路径越界');
+    }
+    const canonical = path.join(ancestorReal, tail);
+    const rel = path.relative(ancestorReal, canonical).split(path.sep).join('/');
     if (rel.split('/').includes('..')) {
       throw new AppError('PATH_OUT_OF_SCOPE', '目标路径越界');
     }
-    return { real: abs, relToRoot: rel, root: hit.root };
+    return { real: canonical, relToRoot: rel, root: hit.root };
   }
 
   assertNoWindowsPathHazards(real);
