@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewTitle } from './sidebarHelpers';
+import { viewTitle } from './SidebarHelpers';
 
 describe('viewTitle：侧栏 key → 标签标题', () => {
   it('内置视图都有中文名（缺映射会显示成 recent 字面量）', () => {

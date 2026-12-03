@@ -8,6 +8,30 @@
 - Git 可选（缺失时 Git 页签不可用，其余正常）
 - Windows 10/11（桌面版打包仅支持 Windows；源码模式理论上跨平台）
 
+## 目录与命名
+
+代码按"谁负责"分三包，业务能力按域放，不按技术类型横切：
+
+| 要加的东西                 | 位置                                        | 例子                          |
+| -------------------------- | ------------------------------------------- | ----------------------------- |
+| 页面 / 业务块              | `packages/web/src/features/<域>/`           | `rename/RenamePage.tsx`       |
+| 通用组件                   | `packages/web/src/components/`              | `TabBar.tsx`                  |
+| 前端工具 / 钩子            | `packages/web/src/lib/`、`hooks/`           | `format.ts`、`usePaneSize.ts` |
+| HTTP 接口                  | `packages/server/src/routes/<域>.ts`        | `fs.ts`                       |
+| 业务能力（无 IO 依赖优先） | `packages/server/src/core/`                 | `renameBatch.ts`              |
+| 数据访问                   | `packages/server/src/db/repo/`              | `projectsRepo.ts`             |
+| 表结构变更                 | `packages/server/src/migrations/00XX_*.sql` | `0018_media_derivative.sql`   |
+| 单测                       | 与被测文件**同目录**                        | `fsx.test.ts`                 |
+| 端到端                     | `tests/e2e/<场景>.spec.ts`                  | `sidebar.spec.ts`             |
+
+三条硬规则：
+
+1. **组件 PascalCase**（`TabBar.tsx`、`SidebarHelpers.tsx`）；**模块/钩子 camelCase**（`format.ts`、`useDark.ts`）。组件目录里出现小写文件名就是放错了。
+2. **测试与被测同名同目录**，后缀 `.test.ts`；e2e 用 kebab-case `.spec.ts`。
+3. **构建产物不进仓库**：`app/`（服务端 bundle）、`dist-electron*/`、`dist-installer/`、`test-results/` 均已被 `.gitignore` 覆盖，不要手动提交，也不要往里写源码。
+
+> `app/` 不是源码目录，是打包时生成的服务端 bundle；改代码请改 `packages/server/src/`。
+
 ## 开发流程
 
 ```bash
