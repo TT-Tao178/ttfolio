@@ -69,3 +69,25 @@ test('侧栏：项目行、筛选、点击打开标签', async ({ page }) => {
   // 项目页默认落"文件"页签
   await expect(page.locator('.ant-tabs-tab:has-text("文件")').first()).toBeVisible({ timeout: 8000 });
 });
+
+test('侧栏：切换域后菜单有内容，活动入口能开标签', async ({ page }) => {
+  await gotoWorkbench(page);
+  await dismissTour(page);
+  const sidebar = page.locator('[data-testid="sidebar"]');
+  await expect(sidebar).toBeVisible({ timeout: 10000 });
+
+  // 设置域：曾经"里面是空的"（用户报障过），这里钉住"必须有条目"
+  await page.locator('[aria-label="设置"]').click();
+  await expect
+    .poll(async () => sidebar.locator('.ant-menu-item').count(), { timeout: 8000 })
+    .toBeGreaterThan(3);
+
+  // 活动域 → 点"活动中心" → 打开活动标签
+  await page.locator('[aria-label="活动"]').click();
+  const hub = sidebar.getByText('活动中心').first();
+  await expect(hub).toBeVisible({ timeout: 8000 });
+  await hub.click();
+  await expect(
+    page.locator('[data-testid="tab-bar"] [data-testid="tab-title"]', { hasText: '活动中心' }).first(),
+  ).toBeVisible({ timeout: 8000 });
+});
