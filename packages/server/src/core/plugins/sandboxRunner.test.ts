@@ -97,7 +97,10 @@ describe('进程外沙箱（FR-16.4 / T-135）', () => {
       ['panel.output', 'projects.read'],
     );
     const r = await runSandboxPlugin(deps(), plugin, { allowNonDesktop: true });
-    expect(r.ok).toBe(true);
+    // 失败时把子进程错误/输出带出来：CI 上曾只报 "expected false to be true"，无从定位
+    expect(r.ok, `sandbox 失败：${r.error ?? '(无 error)'}\n输出：${r.output.join(' | ') || '(空)'}`).toBe(
+      true,
+    );
     expect(r.error).toBeNull();
     expect(r.output.join('\n')).toContain('hello-sandbox');
     expect(r.output.join('\n')).toContain('projects=1');
@@ -117,7 +120,10 @@ describe('进程外沙箱（FR-16.4 / T-135）', () => {
       ['panel.output'],
     );
     const r = await runSandboxPlugin(deps(), plugin, { allowNonDesktop: true });
-    expect(r.ok).toBe(true); // 插件自身捕获了错误，运行成功
+    // 失败时把子进程错误/输出带出来：CI 上曾只报 "expected false to be true"，无从定位
+    expect(r.ok, `sandbox 失败：${r.error ?? '(无 error)'}\n输出：${r.output.join(' | ') || '(空)'}`).toBe(
+      true,
+    ); // 插件自身捕获了错误，运行成功
     expect(r.output.join('\n')).toContain('DENIED:缺少权限 projects.read');
   }, 30_000);
 
