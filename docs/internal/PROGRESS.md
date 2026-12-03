@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 第 118 轮：工程改进 P0（CI + 标签路由注册表）
+
+- 依据代码分析报告出了《工程改进计划-2026-12-03》，本轮执行 P0 两项；P1（拆 Sidebar/FilesTab/集成测试）留到下一轮。
+- **P0-1 CI**：`.github/workflows/ci.yml`——windows-latest，npm ci → check-abi --fix → typecheck → lint → test；
+  e2e 放 workflow_dispatch（要下浏览器，约 5 分钟）。同时加了 concurrency 取消旧跑。
+- **P0-2 标签路由注册表**：
+  · 新增 `app/tabRoutes.ts`（纯函数、有序路由表，顺序即优先级）与 `app/TabContent.tsx`（唯一 import 页面的地方）；
+  · `App.tsx` 的 10 分支三元链换成 `<TabContent tab={activeTab} />`，634 → 566 行；
+  · 保留两个历史怪癖：project 缺 id 要落到兜底、`subTab=git-overview` 与 kind 无关。
+- 新增 8 条单测**锁顺序**（含 project 缺 id、git+commit、settings 压过 git-overview、遗留 kind 兜底）。
+- 验证：343 单测（+8）、5 条 e2e、typecheck、lint 全绿。改标签渲染这种"一错就白屏"的重构，靠单测锁顺序 + e2e 兜底。
+
 ## 第 117 轮：原生模块 ABI 自动化守卫（1 + 3）
 
 - 起因：连续两轮被 `NODE_MODULE_VERSION 149 vs 127` 咬到，其中一次是 `electron-rebuild`

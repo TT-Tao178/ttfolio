@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # 压测/E2E 需要 Playwright 浏览器，默认不在每次提交跑；需要时手动触发
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      # better-sqlite3 是原生模块：ABI 不对时单测会以"库打不开"失败，
+      # 这里的修复步骤把失败原因收敛成一句明确的话，而不是让人去猜
+      - name: 原生模块 ABI
+        run: node scripts/check-abi.mjs --fix
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: 单元测试
+        run: npm test
+
+  e2e:
+    # 只在手动触发时跑：需要下载浏览器，耗时约 5 分钟
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-abi.mjs --fix
+      - name: 安装浏览器
+        run: npx playwright install chromium
+      - name: E2E
+        run: npm run test:e2e
