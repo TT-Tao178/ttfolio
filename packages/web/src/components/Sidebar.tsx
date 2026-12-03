@@ -11,12 +11,10 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
-  EyeOutlined,
   FileTextOutlined,
   FolderOpenOutlined,
   FolderTwoTone,
   FilterOutlined,
-  PlusOutlined,
   StarFilled,
   StarOutlined,
   TagsOutlined,
@@ -28,6 +26,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CollectionInfo, CustomView, ProjectSummary } from '@ttfolio/shared';
 import { useSettings } from '@/app/settings';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
+import { groupHead, viewRowLabel, viewTitle } from '@/components/sidebar/sidebarHelpers';
 import { CollectionPickerModal } from '@/features/workbench/CollectionPickerModal';
 import { CollectionEditModal, type CollectionEditTarget } from '@/features/workbench/CollectionEditModal';
 import { CustomViewModal } from '@/features/workbench/CustomViewModal';
@@ -1026,69 +1025,4 @@ export function Sidebar(): React.JSX.Element {
       )}
     </div>
   );
-}
-
-/** 视图行标签：行首眼睛图标（2026-11-03 对齐期望图）；viewId 仅自定义视图携带，
- *  供 document 级右键委托定位（内置快捷视图无编辑/删除，不挂标记）。 */
-function viewRowLabel(name: string, viewId?: string): React.JSX.Element {
-  return (
-    <span
-      data-view-id={viewId}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}
-      title={name}
-    >
-      <EyeOutlined style={{ fontSize: 12, opacity: 0.6, flexShrink: 0 }} />
-      <span className="tt-ellipsis" style={{ maxWidth: 160 }}>
-        {name}
-      </span>
-    </span>
-  );
-}
-
-/** 分组标题行：右侧 + 号新建入口（我的视图/集合共用，2026-11-03）。 */
-function groupHead(label: string, addTip: string, testId: string, onAdd: () => void): React.JSX.Element {
-  return (
-    <span className="tt-side-group-head">
-      <span className="tt-side-label">{label}</span>
-      <Tooltip title={addTip}>
-        <PlusOutlined
-          className="tt-side-group-add"
-          data-testid={testId}
-          onClick={(e) => {
-            e.stopPropagation();
-            onAdd();
-          }}
-        />
-      </Tooltip>
-    </span>
-  );
-}
-
-function viewTitle(key: string): string {
-  switch (key) {
-    // 缺这两个映射时标签标题会显示成字面量 "recent" / "pinned"（侧栏点「最近打开」就会出现）
-    case 'all':
-      return '工作台总览';
-    case 'recent':
-      return '最近打开';
-    case 'pinned':
-      return '已固定';
-    case 'my-dirty':
-      return '有未提交改动';
-    case 'my-nodocs':
-      return '缺文档';
-    case 'my-noarch':
-      return '缺架构图';
-    case 'my-unanalyzed':
-      return '未分析';
-    case 'my-stale':
-      return '30 天没打开';
-    case 'my-archived':
-      return '已归档';
-    case 'stats':
-      // 项目统计面板（FR-15.3 / T-144）
-      return '项目统计';
-    default:
-      return key;
-  }
 }
