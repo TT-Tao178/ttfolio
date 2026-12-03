@@ -15,6 +15,7 @@ import { useAppStore, serializeSession } from '@/app/store';
 import { useSse, subscribeSseEvents, type SseState } from '@/app/sse';
 import { takePendingAnalysis } from '@/features/workbench/pendingAnalyze';
 import { OnboardingTour } from '@/features/onboarding/OnboardingTour';
+import { TabContent } from '@/app/TabContent';
 import { TabBar } from '@/components/TabBar';
 import { PathBar } from '@/components/PathBar';
 import { StatusBar } from '@/components/StatusBar';
@@ -22,19 +23,9 @@ import { DomainRail } from '@/components/DomainRail';
 import { PaneSplit } from '@/components/PaneSplit';
 import { Sidebar } from '@/components/Sidebar';
 import { DetailPanel } from '@/components/DetailPanel';
-import { StateView } from '@/components/StateView';
-import { Workbench } from '@/features/workbench/Workbench';
-import { ProjectPage } from '@/features/project/ProjectPage';
-import { RenamePage } from '@/features/rename/RenamePage';
-import { TrashPage } from '@/features/trash/TrashPage';
-import { ActivityPage } from '@/features/activity/ActivityPage';
-import { CompareView } from '@/features/compare/CompareView';
-import { DocLibraryPage } from '@/features/docs/DocLibraryPage';
-import { PluginsPage } from '@/features/plugins/PluginsPage';
 import { TerminalPanel } from '@/features/terminal/TerminalPanel';
 import { EmbedPanel } from '@/features/embed/EmbedPanel';
 import { toCommandDefs, type PluginContribution } from '@/features/plugins/pluginCommands';
-import { SettingsPage } from '@/features/settings/SettingsPage';
 import { CommandPalette } from '@/features/search/CommandPalette';
 import {
   BUILTIN_COMMANDS,
@@ -46,8 +37,6 @@ import {
 } from '@/features/command/registry';
 import { useCommandContext } from '@/features/command/useCommandContext';
 import { useThumbBackfill } from '@/features/media/useThumbBackfill';
-import { GitOverview, GitTab } from '@/features/git/GitTab';
-import { CommitView } from '@/features/git/CommitView';
 import { api, setAuthLostHandler } from '@/lib/api';
 import { SEMANTIC } from '@/theme/tokens';
 import type { HealthInfo, SessionData } from '@ttfolio/shared';
@@ -530,63 +519,7 @@ function Shell(): React.JSX.Element {
                     style={{ height: '100%', minWidth: 0, background: SEMANTIC.layoutBg, overflow: 'hidden' }}
                   >
                     <PaneErrorBoundary>
-                      {activeTab === null ? (
-                        <div />
-                      ) : activeTab.kind === 'overview' ? (
-                        <Workbench subTab={activeTab.subTab} />
-                      ) : activeTab.kind === 'project' && activeTab.projectId !== null ? (
-                        <ProjectPage projectId={activeTab.projectId} subTab={activeTab.subTab} />
-                      ) : activeTab.kind === 'rename' ? (
-                        <RenamePage
-                          projectId={activeTab.projectId ?? ''}
-                          initialPath={activeTab.targetPath ?? ''}
-                        />
-                      ) : activeTab.kind === 'trash' ? (
-                        <TrashPage />
-                      ) : activeTab.kind === 'activity' ? (
-                        <ActivityPage />
-                      ) : activeTab.kind === 'compare' ? (
-                        <CompareView specJson={activeTab.targetPath ?? ''} />
-                      ) : activeTab.kind === 'doclib' ? (
-                        <DocLibraryPage />
-                      ) : activeTab.kind === 'plugins' ? (
-                        <PluginsPage />
-                      ) : activeTab.kind === 'settings' ? (
-                        <SettingsPage anchor={activeTab.subTab} />
-                      ) : activeTab.kind === 'git' && activeTab.projectId !== null ? (
-                        // 提交历史点开的独立 git 标签：原先没有渲染分支 → 整页空白（用户报障）
-                        activeTab.subTab === 'commit' && activeTab.targetPath !== null ? (
-                          <CommitView projectId={activeTab.projectId} hash={activeTab.targetPath} />
-                        ) : (
-                          <GitTab projectId={activeTab.projectId} />
-                        )
-                      ) : activeTab.subTab === 'git-overview' ? (
-                        <GitOverview />
-                      ) : (
-                        // 兜底（T-115）：未知/遗留 kind（旧会话残留的 search/file/image 等）
-                        // 不再渲染白屏，给出可行动的提示
-                        <StateView
-                          loading={false}
-                          empty
-                          emptyText="此标签无内容或已失效，请关闭此标签"
-                          emptyAction={{
-                            label: '回到工作台',
-                            onClick: () =>
-                              useAppStore.getState().openTab(
-                                {
-                                  kind: 'overview',
-                                  projectId: null,
-                                  targetPath: null,
-                                  subTab: null,
-                                  scroll: 0,
-                                },
-                                '工作台',
-                              ),
-                          }}
-                        >
-                          {null}
-                        </StateView>
-                      )}
+                      {activeTab === null ? <div /> : <TabContent tab={activeTab} />}
                     </PaneErrorBoundary>
                   </div>
                 }
