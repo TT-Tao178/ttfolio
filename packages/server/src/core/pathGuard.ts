@@ -87,6 +87,19 @@ export interface GuardedPath {
  * anyOf：realpath 失败（目标不存在）时，退化为词法解析校验（新建场景），父目录必须真实存在于白名单内。
  */
 export async function guardPath(req: PathGuardRequest, opts: { mustExist: boolean }): Promise<GuardedPath> {
+  // 白名单根不一定是规范形式：CI 的 os.tmpdir() 是 8.3 短名（RUNNER~1），
+  // 也可能是 junction / 含 .. 的写法。realpath 之后再比，否则合法目标会被判成
+  // PATH_OUT_OF_SCOPE——这是 GitHub Actions 上真实暴露的问题，不是测试环境特例。
+  const allowedRoots = await Promise.all(
+    req.allowedRoots.map(async (root) => {
+      try {
+        return await fsp.realpath(root);
+      } catch {
+        return root; // 根不存在时保持原样，交给后续判定报 NOT_FOUND
+      }
+    }),
+  );
+
   const abs = path.resolve(req.userPath);
   assertNoWindowsPathHazards(abs);
 
@@ -112,7 +125,7 @@ export async function guardPath(req: PathGuardRequest, opts: { mustExist: boolea
       throw new AppError('NOT_FOUND', `路径不存在且无法定位祖先：${req.userPath}`);
     }
     assertNoWindowsPathHazards(ancestorReal);
-    const hit = inRoots(req.allowedRoots, ancestorReal);
+    const hit = inRoots(allowedRoots, ancestorReal);
     if (!hit) throw new AppError('PATH_OUT_OF_SCOPE', '目标路径不在任何已登记目录内');
     const rel = path.relative(ancestorReal, abs).split(path.sep).join('/');
     if (rel.split('/').includes('..')) {
@@ -122,7 +135,7 @@ export async function guardPath(req: PathGuardRequest, opts: { mustExist: boolea
   }
 
   assertNoWindowsPathHazards(real);
-  const hit = inRoots(req.allowedRoots, real);
+  const hit = inRoots(allowedRoots, real);
   if (!hit) throw new AppError('PATH_OUT_OF_SCOPE', '目标路径不在任何已登记目录内');
   const relToRoot = path.relative(hit.root, real).split(path.sep).join('/');
   return { real, relToRoot, root: hit.root };
