@@ -926,7 +926,10 @@ export function Sidebar(): React.JSX.Element {
   };
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div
+      data-testid="sidebar"
+      style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}
+    >
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         <Menu
           mode="inline"
