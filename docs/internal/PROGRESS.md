@@ -1,5 +1,19 @@
 # PROGRESS
 
+## 第 121 轮：CI 首次真跑 → 抓出 pathguard 真 bug
+
+- 用户让走 Clash（7897）推送成功；随后 GitHub Actions 第一次真正跑起来（此前一直只是"文件存在"）。
+- **CI 立刻抓到两个真问题**（本地全绿，CI 全红）：
+  1. GitHub 的 `os.tmpdir()` 是 8.3 短名（`RUNNER~1`），而目标路径已 realpath 成长名，
+     `inRoots` 直接比字符串 → 合法文件被判 `PATH_OUT_OF_SCOPE`，连带 `/api/fs/move` 全 400。
+  2. 新建场景（`mustExist=false`）同源：祖先规范化了，`abs` 还是短名，`path.relative` 算出 `../..` 判越界。
+  **这不是测试环境特例**：用户把项目放在短名/junction 路径下一样会被拒。
+- 修法：入口处把 allowedRoots 逐个 realpath；新建分支改为"取相对最近祖先的尾巴，再接回规范祖先"。
+  回归用 junction 复现（不修则失败、修则通过），不依赖 CI 才能验证。
+- 还遇到一条 flaky：`sandboxRunner` 的"正常执行"在 CI 挂过一次，下一轮又绿。
+  顺手让断言带上子进程 error/output，下次复发能直接看到原因。
+- 结果：`check` 作业 132 秒全绿（install/ABI/typecheck/lint/test）；e2e 仍按设计只在手动触发时跑。
+
 ## 第 120 轮：P1-② 侧栏——先补网，不做深拆
 
 - 用户要求"做好测试、git 管理、方便回滚"，所以顺序改成：**先写测试 → 再动代码**。
