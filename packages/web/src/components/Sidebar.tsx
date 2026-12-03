@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CollectionInfo, CustomView, ProjectSummary } from '@ttfolio/shared';
 import { useSettings } from '@/app/settings';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
-import { groupHead, viewRowLabel, viewTitle } from '@/components/sidebar/sidebarHelpers';
+import { groupHead, viewRowLabel, viewTitle } from '@/components/sidebar/SidebarHelpers';
 import { CollectionPickerModal } from '@/features/workbench/CollectionPickerModal';
 import { CollectionEditModal, type CollectionEditTarget } from '@/features/workbench/CollectionEditModal';
 import { CustomViewModal } from '@/features/workbench/CustomViewModal';
