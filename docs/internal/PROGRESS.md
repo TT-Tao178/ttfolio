@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 第 120 轮：P1-② 侧栏——先补网，不做深拆
+
+- 用户要求"做好测试、git 管理、方便回滚"，所以顺序改成：**先写测试 → 再动代码**。
+- 补了 3 条 e2e（`tests/e2e/sidebar.spec.ts`）：项目行渲染/筛选/点击开标签、设置域菜单非空、
+  活动入口能开标签。这三块正是后续拆分最容易碰坏的。
+- 代码只做了低风险外搬：`sidebar/sidebarHelpers.tsx`（viewRowLabel/groupHead/viewTitle），
+  Sidebar 1092 → 1030 行；配 3 条单测钉住 viewTitle（历史上 'recent'/'pinned' 漏映射，
+  标签标题直接显示字面量）。
+- **明确不做深拆**，理由写进 `docs/internal/Sidebar拆分设计-2026-12-03.md`：
+  交互最密集的集合/视图右键（12 个动作）与拖拽归属零测试，深拆 = 1000 行拆成 5 文件 + 15 个 props，
+  在无交互测试前提下是拿运气换整洁。文档给了前置 6 条 e2e、Context 铺路法、子组件切分表。
+- 踩到一个测试自身的坑：全量跑时 sidebar 用例失败、单跑通过——因为 e2e 数据目录跨用例复用，
+  `.first()` 点到了别的 fixture 项目。改成按项目名定位后，7 条 e2e 全绿。
+- 合并：`d9f32c0`（--no-ff），分支已删；346 单测 / 7 e2e / typecheck / lint 全绿。
+
 ## 第 119 轮：P1-① 集成测试按域拆分（分支 → 合并）
 
 - 流程按用户要求走 git：`refactor/p1-split-integration` 分支 → 单独提交 → e2e 通过 → `--no-ff` 合并回 main。
