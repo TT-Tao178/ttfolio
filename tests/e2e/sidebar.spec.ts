@@ -62,7 +62,8 @@ test('侧栏：项目行、筛选、点击打开标签', async ({ page }) => {
   await expect(sidebar.getByText('e2e-sidebar-a').first()).toBeVisible({ timeout: 5000 });
 
   // 点击项目行 → 打开项目标签（标题含项目名）
-  await sidebar.locator('[data-project-id]').first().click();
+  // 必须按名字点：e2e 数据目录是跨用例复用的，.first() 可能点到别的 fixture 项目
+  await sidebar.locator('[data-project-id]').filter({ hasText: 'e2e-sidebar-a' }).first().click();
   await expect(
     page.locator('[data-testid="tab-bar"] [data-testid="tab-title"]', { hasText: 'e2e-sidebar-' }).first(),
   ).toBeVisible({ timeout: 10000 });
