@@ -13,9 +13,14 @@ import {
   ZoomOutOutlined,
 } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { rawUrl } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { api, rawUrl, thumbUrl } from '@/lib/api';
+import { thumbNameOf } from '@/features/media/mediaHelpers';
 import { SEMANTIC } from '@/theme/tokens';
 import { useContentTicket } from '@/lib/contentTicket';
+
+/** 超过这个体积不自动加载原图：GB 级图片/视频塞进 <img> 会直接把内存顶满 */
+const AUTO_PREVIEW_LIMIT = 32 * 1024 * 1024;
 
 const MIN = 0.1;
 const MAX = 8;
@@ -34,6 +39,8 @@ export function ImagePreview({ projectId, path }: { projectId: string; path: str
   // T-148：内容端口票据（图片/缩略图/架构图 URL 都靠它带上 ctoken）
   useContentTicket(projectId);
   const [failed, setFailed] = useState(false);
+  /** thumb = 先看 1920 预览图（内存友好）；raw = 用户明确要看原图/预览图不存在时回退 */
+  const [mode, setMode] = useState<'thumb' | 'raw'>('thumb');
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   /** scale=null 表示「适应窗口」（maxWidth/maxHeight 100%），数字为相对原始尺寸的倍率 */
   const [scale, setScale] = useState<number | null>(null);
@@ -41,13 +48,35 @@ export function ImagePreview({ projectId, path }: { projectId: string; path: str
   const imgRef = useRef<HTMLImageElement>(null);
 
   const fileName = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
+
+  // 体积探测：决定要不要自动加载（/api/fs/stat 只读元数据，不读内容）
+  const stat = useQuery({
+    queryKey: ['fs-stat', projectId, path],
+    queryFn: () =>
+      api.get<{ size: number; isDir: boolean; ext: string }>(
+        `/api/fs/stat?projectId=${projectId}&path=${encodeURIComponent(path)}`,
+      ),
+  });
+  const size = stat.data?.size ?? null;
+  const tooBig = size !== null && size > AUTO_PREVIEW_LIMIT;
+
+  // 缩略图文件名 = sha1(相对路径)@p.webp，与媒体页同源（异步算，算不出就退回原图）
+  const thumbName = useQuery({
+    queryKey: ['thumb-name', projectId, path],
+    queryFn: () => thumbNameOf(path, 'p'),
+  });
+  const thumbSrc = thumbName.data !== undefined ? thumbUrl(projectId, thumbName.data) : null;
+
   const url = rawUrl(projectId, path);
+  const src = mode === 'thumb' && thumbSrc !== null ? thumbSrc : url;
+  const showBigPlaceholder = tooBig && mode === 'thumb';
 
   // 换图重置视图
   useEffect(() => {
     setFailed(false);
     setNatural(null);
     setScale(null);
+    setMode('thumb');
   }, [path]);
 
   // Ctrl+滚轮缩放（原生监听以 preventDefault——React 合成滚轮是 passive）
@@ -72,7 +101,14 @@ export function ImagePreview({ projectId, path }: { projectId: string; path: str
       Math.min(MAX, Math.max(MIN, Number(((prev ?? 1) * (dir === 1 ? STEP : 1 / STEP)).toFixed(3)))),
     );
 
-  const dimText = natural !== null ? `${natural.w} × ${natural.h}` : '…';
+  const dimText =
+    mode === 'thumb'
+      ? natural !== null
+        ? '预览图'
+        : '…'
+      : natural !== null
+        ? `${natural.w} × ${natural.h}`
+        : '…';
   const percentText = scale === null ? '适应' : `${Math.round(scale * 100)}%`;
 
   return (
@@ -157,7 +193,28 @@ export function ImagePreview({ projectId, path }: { projectId: string; path: str
         }}
         data-testid="image-canvas"
       >
-        {failed ? (
+        {showBigPlaceholder ? (
+          <Empty
+            description={`文件较大（${Math.round((size ?? 0) / 1048576)} MB），已跳过自动预览`}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            style={{ margin: 'auto' }}
+          >
+            <Space direction="vertical" size={8}>
+              <Button size="small" onClick={() => setMode('raw')}>
+                仍要预览
+              </Button>
+              <Button
+                size="small"
+                type="text"
+                onClick={() => {
+                  void api.post('/api/open', { target: 'explorer', projectId, path });
+                }}
+              >
+                在资源管理器定位
+              </Button>
+            </Space>
+          </Empty>
+        ) : failed ? (
           <Empty
             description={'无法加载：' + path}
             image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -166,14 +223,18 @@ export function ImagePreview({ projectId, path }: { projectId: string; path: str
         ) : (
           <img
             ref={imgRef}
-            src={url}
+            src={src}
             alt={path}
             data-testid="image-view"
+            onError={() => {
+              // 缩略图可能还没生成（404）→ 退原图；原图也失败才算真失败
+              if (mode === 'thumb') setMode('raw');
+              else setFailed(true);
+            }}
             onLoad={(e) => {
               const el = e.currentTarget;
               setNatural({ w: el.naturalWidth, h: el.naturalHeight });
             }}
-            onError={() => setFailed(true)}
             draggable={false}
             style={
               scale === null
