@@ -316,7 +316,6 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         projectId: b.projectId,
         relPaths: [relToRootOf(guarded.projectRoot, guarded.real)],
         kind: 'create',
-        source: 'api',
       });
       return ok({ path: relToRootOf(guarded.projectRoot, guarded.real) });
     } catch (err) {
@@ -358,7 +357,6 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         projectId: b.projectId,
         relPaths: [relFrom, relTo],
         kind: 'update',
-        source: 'api',
       });
       return ok({ path: relTo });
     } catch (err) {
@@ -527,7 +525,7 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
             );
           }
         }
-        ctx.changes.publish({ projectId: b.projectId, relPaths: rels, kind: 'update', source: 'api' });
+        ctx.changes.publish({ projectId: b.projectId, relPaths: rels, kind: 'update' });
       }
 
       return ok({
@@ -654,7 +652,6 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
               projectId,
               relPaths: b.mode === 'move' ? [step.srcRel, step.destRel] : [step.destRel],
               kind: 'update',
-              source: 'api',
             });
           });
         },
@@ -710,7 +707,6 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
       projectId: b.projectId,
       relPaths: b.paths.map((p) => String(p).replace(/\\/g, '/')),
       kind: 'delete',
-      source: 'api',
     });
     ctx.sse.publish('trash.changed', {});
     return ok({ trashIds: ids, affected });

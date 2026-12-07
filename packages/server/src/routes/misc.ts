@@ -94,9 +94,9 @@ export const miscRoutes: FastifyPluginAsync = async (app) => {
         const root = prow?.dir_path ?? '';
         const rel = root === '' ? '' : path.relative(root, restored).split(path.sep).join('/');
         if (rel !== '' && !rel.split('/').includes('..')) {
-          ctx.changes.publish({ projectId: owner, relPaths: [rel], kind: 'create', source: 'api' });
+          ctx.changes.publish({ projectId: owner, relPaths: [rel], kind: 'create' });
         } else {
-          ctx.changes.publish({ projectId: owner, relPaths: [], kind: 'create', source: 'api' });
+          ctx.changes.publish({ projectId: owner, relPaths: [], kind: 'create' });
         }
       } else {
         ctx.sse.publish('fs.changed', { paths: [restored], kind: 'create' });

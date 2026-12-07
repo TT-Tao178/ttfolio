@@ -603,6 +603,18 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
         targetPath: abs,
         actor: currentActor().actor,
       });
+      // 保存也要进变更流水：否则「动态」页只记得改名/删除，编辑保存反而查不到，
+      // 而页面文案承诺"在 ttFolio 里改动都会记录"。source 不写死，交给 actor 推断
+      // （agent 带 x-ttfolio-actor 调用时，这里就标 agent）。
+      if (b.mountId === undefined) {
+        const rel = path
+          .relative((await resolveInProject(ctx.db(), b.projectId, '', { mustExist: true })).real, abs)
+          .split(path.sep)
+          .join('/');
+        if (rel !== '' && !rel.split('/').includes('..')) {
+          ctx.changes.publish({ projectId: b.projectId, relPaths: [rel], kind: 'update' });
+        }
+      }
       return ok({ saved: true });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
