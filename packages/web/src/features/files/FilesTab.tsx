@@ -56,7 +56,11 @@ const GIT_COLORS: Record<string, string> = {
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp'];
 
 function extOf(p: string): string {
-  return (p.split('.').pop() ?? '').toLowerCase();
+  // 注意不能写成 p.split('.').pop()：没有点号时它返回**整条路径**，
+  // 会让"无扩展名"判定永远失败（`pics/noext_00017_png` 就这样被当成有扩展名）。
+  const base = p.slice(p.lastIndexOf('/') + 1);
+  const i = base.lastIndexOf('.');
+  return i < 0 ? '' : base.slice(i + 1).toLowerCase();
 }
 
 /** 当前标签正在编辑的文件（后退/前进也走这里，编辑器随之切换）。 */
@@ -346,7 +350,18 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
   const selKind = selectedPath === null ? null : findKind(treeData, selectedPath);
   /** 「新建」落点：选中目录→该目录；选中文件→其所在目录；未选→项目根 */
   const newParent = selectedPath === null ? '' : selKind === 'dir' ? selectedPath : dirnameOf(selectedPath);
-  const isImage = openPath !== null && IMAGE_EXT.includes(extOf(openPath));
+  // 扩展名为空时问一下服务端（按文件头嗅探）：ComfyUI 这类导出常见 `xxx_00017_png`
+  // 没有点扩展名，只看扩展名会把它当文本塞进编辑器。
+  const unextStat = useQuery({
+    queryKey: ['fs-stat', projectId, openPath],
+    queryFn: () =>
+      api.get<{ size: number; ext: string; mime: string }>(
+        `/api/fs/stat?projectId=${projectId}&path=${encodeURIComponent(openPath ?? '')}`,
+      ),
+    enabled: openPath !== null && extOf(openPath) === '',
+  });
+  const sniffedImage = (unextStat.data?.mime ?? '').startsWith('image/');
+  const isImage = openPath !== null && (IMAGE_EXT.includes(extOf(openPath)) || sniffedImage);
 
   return (
     <div style={{ height: '100%', overflow: 'hidden' }}>

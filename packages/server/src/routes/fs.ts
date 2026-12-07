@@ -8,6 +8,7 @@ import * as fsx from '../core/fsx.js';
 import { runMoveCopyPlan, type MoveStep } from '../core/fstask.js';
 import { assertSafeName, isInsideOrEqual } from '../core/pathGuard.js';
 import { promises as fsp } from 'node:fs';
+import { sniffMime } from '../static/userContent.js';
 import { resolveInProject } from '../roots.js';
 import { buildMatcher } from '../core/search.js';
 import {
@@ -108,6 +109,22 @@ function countTreeBounded(
     }
   }
   return { files, bytes, truncated: false };
+}
+
+/** 读前 16 字节判类型（无扩展名文件用）；失败返回 null */
+async function sniffMimeOf(abs: string): Promise<string | null> {
+  try {
+    const fh = await fsp.open(abs, 'r');
+    try {
+      const head = Buffer.allocUnsafe(16);
+      const { bytesRead } = await fh.read(head, 0, 16, 0);
+      return sniffMime(head.subarray(0, bytesRead));
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return null;
+  }
 }
 
 export const fsRoutes: FastifyPluginAsync = async (app) => {
@@ -359,6 +376,28 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         kind: 'update',
       });
       return ok({ path: relTo });
+    } catch (err) {
+      return fail(...toApiErrorTuple(err));
+    }
+  });
+
+  // ---- 文件元信息（预览前判断大小，避免把 GB 级文件塞进 <img>/<video>） ----
+  app.get('/api/fs/stat', async (req) => {
+    const q = req.query as { projectId?: string; path?: string };
+    if (q.projectId === undefined || q.path === undefined) return fail('BAD_REQUEST', '缺少参数');
+    try {
+      const guarded = await resolveInProject(ctx.db(), q.projectId, q.path, { mustExist: true });
+      const st = fsx.statSafe(guarded.real);
+      if (st === null) return fail('NOT_FOUND', '文件不存在', 404);
+      const ext = path.extname(guarded.real).toLowerCase().replace(/^\./, '');
+      return ok({
+        size: st.size,
+        isDir: st.isDir,
+        mtime: new Date(st.mtimeMs).toISOString(),
+        ext,
+        // 无扩展名时按文件头嗅探：前端据此判定"能不能当图片预览"
+        mime: ext === '' ? ((await sniffMimeOf(guarded.real)) ?? '') : '',
+      });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }

@@ -13,6 +13,27 @@ import { AppError } from '../core/errors.js';
 import { parseRange } from './range.js';
 import { THUMB_NAME_RE } from '../core/thumbs.js';
 
+/**
+ * 按文件头判 MIME（无扩展名时用）。
+ *
+ * 为什么必须有：/raw 带 `X-Content-Type-Options: nosniff`，而 MIME 只按扩展名查表——
+ * 文件名没有扩展名（ComfyUI 常见 `xxx_00017_png` 这种）就落到 octet-stream，
+ * 浏览器于是**拒绝**把它当图片显示，用户看到「无法加载」。
+ */
+export function sniffMime(head: Buffer): string | null {
+  const at = (i: number, ...bytes: number[]): boolean => bytes.every((b, k) => head[i + k] === b);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
+  if (at(0, 0x42, 0x4d)) return 'image/bmp';
+  if (at(0, 0x25, 0x50, 0x44, 0x46)) return 'application/pdf';
+  if (at(4, 0x66, 0x74, 0x79, 0x70)) return 'video/mp4';
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm';
+  if (at(0, 0x4f, 0x67, 0x67, 0x53)) return 'video/ogg';
+  return null;
+}
+
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
@@ -238,8 +259,24 @@ export function startUserContentServer(ctx: AppContext): Promise<number> {
         return reply;
       }
       const ext = path.extname(guarded.real).toLowerCase();
+      let contentType = MIME[ext];
+      if (contentType === undefined) {
+        // 只读前 16 字节判类型；失败就退回 octet-stream（不因嗅探失败影响下载）
+        try {
+          const fh = await fsp.open(guarded.real, 'r');
+          try {
+            const head = Buffer.allocUnsafe(16);
+            const { bytesRead } = await fh.read(head, 0, 16, 0);
+            contentType = sniffMime(head.subarray(0, bytesRead)) ?? undefined;
+          } finally {
+            await fh.close();
+          }
+        } catch {
+          contentType = undefined;
+        }
+      }
       const baseHeaders: Record<string, string> = {
-        'Content-Type': MIME[ext] ?? 'application/octet-stream',
+        'Content-Type': contentType ?? 'application/octet-stream',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Accept-Ranges': 'bytes',
