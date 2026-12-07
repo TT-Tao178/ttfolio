@@ -13,8 +13,8 @@
 </div>
 
 ttFolio brings project folders, image assets and quick AI-assisted coding sessions into one window:
-browse files, flip through media, rename in bulk — without jumping between Explorer, an image viewer,
-a terminal and an editor.
+browse files, flip through media, rename in bulk — and when the agent is done editing, see exactly which
+files it touched.
 
 ## What it does
 
@@ -29,9 +29,12 @@ Four jobs, one window.
 
 ### Small "vibe coding" projects
 
+- **See what the agent actually changed** — the biggest difference from "terminal + AI": the Live tab groups
+  each round of edits into a burst and lists every created / modified / deleted file, with source badges for
+  **agent / this app / external**. Open any file to read it, or diff the round against a baseline (git HEAD).
+  No scrolling back through chat history, no guessing which files were touched
 - **Integrated terminal** — collapsible bottom panel, multiple tabs, one shell each; project paths in output are clickable
 - **Window hosting** — embed Cursor / VS Code / browser windows as native child windows inside a tab; real keyboard, mouse and IME
-- **Change feed** — grouped by burst, see exactly which files this round touched, or diff against a baseline (git HEAD)
 - **Git** — status, diff, staging, commit, history and branch switching; no push/pull, no credentials stored
 - **Session restore** — tabs and positions survive a restart; plus a lightweight todo list
 
@@ -76,6 +79,11 @@ Batch rename: list a whole directory, generate names by rules, extensions stay f
 conflicts flagged inline — nothing touches the disk until you confirm:
 
 ![Batch rename](docs/images/batch-rename.png)
+
+The Live tab: each round of edits grouped into a burst, with a source badge for **agent** (purple) /
+this app / external; read the current content or diff against a baseline on the right:
+
+![Agent changes at a glance](docs/images/agent-changes.png)
 
 Command palette (Ctrl+K): project / file / content search with highlighted matches:
 

@@ -249,7 +249,7 @@ export const gitRoutes: FastifyPluginAsync = async (app) => {
       });
       ctx.sse.publish('git.changed', { projectId });
       // 切分支会批量改工作区：只发刷新信号不落流水（避免一次 checkout 塞数千行）
-      ctx.changes.publish({ projectId, relPaths: [], kind: 'update', source: 'api' });
+      ctx.changes.publish({ projectId, relPaths: [], kind: 'update' });
       return ok({ done: true });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
