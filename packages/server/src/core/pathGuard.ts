@@ -57,6 +57,17 @@ function absStartsWithDoubleSlash(p: string): boolean {
   return p.indexOf('\\\\') === 0 || p.indexOf('//') === 0;
 }
 
+/**
+ * 是否盘符根目录（`D://`、`C://`）。
+ *
+ * 登记根目录 = 把整盘交给递归分析与文件操作白名单：扫描可能跑很久，
+ * 且删除/改名/移动对整盘生效。路由层要求二次确认，这里只做判定。
+ */
+export function isDriveRoot(absPath: string): boolean {
+  const resolved = path.resolve(absPath);
+  return path.parse(resolved).root === resolved;
+}
+
 /** path.relative 判定 child 是否在 parent 内（含相等）。绝不使用 startsWith。 */
 export function isInsideOrEqual(parent: string, child: string): boolean {
   const rel = path.relative(parent, child);

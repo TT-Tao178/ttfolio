@@ -7,6 +7,7 @@ import {
   assertNoWindowsPathHazards,
   assertSafeName,
   guardPath,
+  isDriveRoot,
   isInsideOrEqual,
   resolveWithin,
 } from './pathGuard.js';
@@ -62,6 +63,18 @@ describe('isInsideOrEqual（path.relative 口径）', () => {
     } else {
       expect(isInsideOrEqual('C:\\a', 'C:\\A\\b')).toBe(false);
     }
+  });
+});
+
+describe('isDriveRoot：盘符根目录判定', () => {
+  it('盘符根是根目录（D:// / D:/ 写法都算）', () => {
+    expect(isDriveRoot('D:////')).toBe(true);
+    expect(isDriveRoot('D:/')).toBe(true);
+  });
+
+  it('盘上的子目录不算根目录', () => {
+    expect(isDriveRoot('D:////Projects')).toBe(false);
+    expect(isDriveRoot('D:////Projects////a')).toBe(false);
   });
 });
 

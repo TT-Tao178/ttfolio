@@ -89,6 +89,22 @@ Command palette (Ctrl+K): project / file / content search with highlighted match
 
 ![Command palette](docs/images/command-palette.png)
 
+## Registering a whole drive
+
+You can, but ttFolio asks you to confirm first — the costs are real:
+
+- **One recursive scan**: analysis starts immediately and walks the whole tree
+  (skipping `node_modules`, `.git`); with hundreds of thousands of files this can take a long time
+- **Index & thumbnails**: indexable text goes into the FTS library (files ≤ 1 MB), images/audio/video
+  get thumbnails; the data directory grows noticeably
+- **Write scope becomes the whole drive**: delete / rename / move are allowed anywhere on it
+  (deletions still go to a restorable trash), so the mistake surface is much larger
+- **Scan cap**: a single analysis counts at most 200,000 files, then stops and marks the project
+  as partial, suggesting a more specific folder
+
+**Recommendation**: register specific project folders (e.g. `D:////Projects`) and use collections to group
+them; avoid drive roots such as `D:////` or `C:////`. On the system drive you will also hit permission errors.
+
 ## Download
 
 Grab `ttFolio-Setup-x.y.z.exe` from [Releases](../../releases).

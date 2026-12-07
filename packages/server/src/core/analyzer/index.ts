@@ -106,11 +106,19 @@ export async function analyzeProject(
     mtime: string | null;
   }> = [];
 
+  // 全盘/超大目录护栏：到上限就停，标记"部分"，避免一次登记把机器拖死几小时
+  const MAX_SCAN_FILES = 200_000;
+
   // ---- 单次遍历 ----
   const root = project.dirPath;
   const stack: Array<{ abs: string; rel: string; depth: number }> = [{ abs: root, rel: '', depth: 0 }];
   while (stack.length > 0) {
     ctx.checkCancelled();
+    if (fileCount >= MAX_SCAN_FILES) {
+      partial = true;
+      partialReason = `目录过大：已扫描 ${MAX_SCAN_FILES.toLocaleString('en-US')} 个文件后停止，建议登记更具体的子目录`;
+      break;
+    }
     const cur = stack.pop();
     if (cur === undefined) break;
     let entries: fsx.FsEntry[] = [];

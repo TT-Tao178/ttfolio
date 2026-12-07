@@ -4,7 +4,7 @@
  *  弹出；现在任意屏可用。集合上下文经 requestAddProject(collectionId) 传入：
  *  登记成功后项目随即加入该集合（追加语义，不影响其他成员）。 */
 import { App, Button, Input, Modal, Space, Tag } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from '@/lib/api';
 import type { CollectionInfo } from '@ttfolio/shared';
@@ -58,8 +58,10 @@ export function AddProjectModal({
       .map((f) => window.ttfolioNative?.getPathForFile?.(f) ?? '')
       .filter((p) => p !== '');
 
+  const lastBodyRef = useRef<Record<string, unknown> | null>(null);
   const add = useMutation({
     mutationFn: async (body: unknown) => {
+      lastBodyRef.current = body as Record<string, unknown>;
       const r = await api.post<{ added: string[]; skipped: Array<{ path: string; reason: string }> }>(
         '/api/projects',
         body,
@@ -97,7 +99,24 @@ export function AddProjectModal({
       onClose();
       setText('');
     },
-    onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '登记失败'),
+    onError: (e) => {
+      // 盘符根目录护栏：服务端拒收并说明代价，用户确认后带 confirmRoot 重提
+      if (e instanceof ApiClientError && e.code === 'CONFIRM_REQUIRED') {
+        Modal.confirm({
+          title: '确认登记盘符根目录？',
+          content: e.message,
+          okText: '仍要登记',
+          okButtonProps: { danger: true },
+          cancelText: '取消',
+          onOk: () => {
+            const payload = lastBodyRef.current;
+            if (payload !== null) add.mutate({ ...payload, confirmRoot: true });
+          },
+        });
+        return;
+      }
+      void message.error(e instanceof ApiClientError ? e.message : '登记失败');
+    },
   });
 
   const pickFolder = async (): Promise<void> => {

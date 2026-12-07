@@ -67,8 +67,13 @@ export const openLogsSchema = z.object({ target: z.literal('logs') }).strict();
 
 // ---------- 项目 ----------
 export const addProjectsSchema = z.union([
-  z.object({ paths: z.array(z.string().min(1)).min(1) }),
-  z.object({ parentPath: z.string().min(1), children: z.array(z.string().min(1)).min(1) }),
+  // confirmRoot：盘符根目录（D://）会触发整盘递归分析，前端二次确认后带上此标记
+  z.object({ paths: z.array(z.string().min(1)).min(1), confirmRoot: z.boolean().optional() }),
+  z.object({
+    parentPath: z.string().min(1),
+    children: z.array(z.string().min(1)).min(1),
+    confirmRoot: z.boolean().optional(),
+  }),
 ]);
 
 export const projectPatchSchema = z.object({
