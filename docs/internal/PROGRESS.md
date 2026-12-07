@@ -1,5 +1,23 @@
 # PROGRESS
 
+## 第 125 轮：0.7.2 追加——挂整盘的护栏与说明
+
+- 用户问"把整块硬盘挂进来会怎样"，答完后要求"加上说明，一起打包上传"。
+- 两道护栏 + 一份说明：
+  1) **盘符根目录二次确认**：`isDriveRoot()`（pathGuard 纯函数，带单测）判定后，
+     未带 `confirmRoot` 抛 `CONFIRM_REQUIRED`（400）；该错误必须冒泡，
+     否则会被"逐条跳过"吞成 `ok:true`（第一版就是这么错的，实测发现并修正）。
+     前端 AddProjectModal 弹危险确认框，确认后带 `confirmRoot: true` 重提。
+  2) **单次分析扫描上限 20 万文件**：超出停止遍历、标记「部分」，
+     partial_reason 写明"目录过大，建议登记更具体的子目录"。
+  3) README（中/英）新增「把整个硬盘挂进来会怎样」；CHANGELOG 0.7.2 补两条护栏。
+- 实测：`POST /api/projects {"paths":["D:/"]}` → 400 CONFIRM_REQUIRED 且消息完整；
+  `confirmRoot:true` 的正常目录登记成功。356 单测 / 7 e2e / lint / typecheck 全绿。
+- 打包：0.7.2 重新出包（140.6 MB），verify-dist 自检通过。注意：
+  verify-dist-electron 自检后会把安装包移回 `dist-electron/`，所以事后手动 mv 会扑空
+  （本轮连踩两次，记下来）。
+- 网络恢复（Clash 7897）后推送 main + v0.7.2 标签、发 Release、上传附件。
+
 ## 第 124 轮：0.7.2——大文件预览与无扩展名图片（缺陷修复）
 
 - 用户报障：ComfyUI 目录里文件一多/一大就卡；截图里 `lora_channel_00017_png` 显示"无法加载"。
