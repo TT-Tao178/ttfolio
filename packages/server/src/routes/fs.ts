@@ -149,6 +149,11 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
+    // 大目录跳过逐条 stat：2000 个条目 = 2000 次磁盘元数据查询，而文件树展示
+    // 只用 name/kind/gitState（size/mtime 目前没有任何消费方，排序按名字）。
+    // 需要时按需查 /api/fs/stat，避免"展开一个输出目录卡两秒"。
+    const LAZY_STAT_THRESHOLD = 200;
+    const lazyStat = entries.length > LAZY_STAT_THRESHOLD;
     const nodes = [];
     let hiddenCount = 0;
     for (const e of entries.slice(0, 2000)) {
@@ -159,7 +164,7 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         continue;
       }
       const abs = path.join(guarded.real, e.name);
-      const st = e.isFile ? fsx.statSafe(abs) : null;
+      const st = e.isFile && !lazyStat ? fsx.statSafe(abs) : null;
       // 链接：判定目标是否在项目目录内。在外的链接仍然显示，但标记 linkOutside，
       // 让前端灰显 + 说明原因，而不是等用户点开才报错。
       let linkOutside: boolean | undefined;
@@ -177,6 +182,7 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         kind: e.isDir ? 'dir' : 'file',
         size: st?.size,
         mtime: st?.mtimeIso,
+        statDeferred: lazyStat && e.isFile ? true : undefined,
         gitState: marks.get(rel.toLowerCase()),
         ignored: hidden,
         symlink: e.isSymlink ? true : undefined,
