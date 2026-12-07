@@ -75,8 +75,36 @@ export function clearProject(projectId: string): void {
   }
 }
 
+/** fs.changed 的订阅方：缓存被作废后通知已挂载的树去重取 */
+type ReloadListener = (projectId: string) => void;
+const reloadListeners = new Set<ReloadListener>();
+
+export function onTreeInvalidate(cb: ReloadListener): () => void {
+  reloadListeners.add(cb);
+  return () => reloadListeners.delete(cb);
+}
+
+/**
+ * 外部改动（SSE fs.changed）→ 作废该项目的目录缓存并通知挂载中的树重取。
+ *
+ * 粒度说明：不做"按路径精确到某个目录"，而是作废整个项目 + 重新加载**当前展开的**目录。
+ * 理由：展开目录通常个位数，重取成本远低于维护"路径 → 目录"映射的复杂度；
+ * 而且这样不会漏掉"父目录因文件增删而顺序变化"这类间接影响。
+ */
+export function invalidateProject(projectId: string): void {
+  clearProject(projectId);
+  for (const cb of reloadListeners) {
+    try {
+      cb(projectId);
+    } catch {
+      /* 单个订阅方异常不影响其他 */
+    }
+  }
+}
+
 /** 测试用：清空全部 */
 export function resetTreeCache(): void {
   dirs.clear();
   expanded.clear();
+  reloadListeners.clear();
 }
