@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 第 123 轮：让「agent 改了什么」真的成立（不只写在 README 里）
+
+- 用户要求把"vibe coding 时直观看到 agent 对文件的修改"当作说明点。核对代码后发现两处硬伤：
+  1. 所有路由把 `change_event.source` 硬编码 `'api'` → agent 带 `x-ttfolio-actor` 改文件也显示"本应用"，
+     用户分不出是谁动的；
+  2. `/api/docs/content`（保存）**从不写** change_event → 在应用里编辑保存压根不会出现在「动态」页，
+     而页面文案却承诺"在 ttFolio 里改动都会记录"。
+- 修法：路由不再传 source，交给 ChangeTracker 按 actor 推断（local→api，其余→agent），显式 watcher 不受影响；
+  保存成功后补 publish（挂载文档除外，路径不在项目内）。
+- 新增 `changeSource.test.ts` 三条锁行为；截图 `docs/images/agent-changes.png` 是真实产物：
+  以 `x-ttfolio-actor: claude-code` 改 3 个文件，动态页出现 3 条紫色 **agent** 徽标、右侧显示内容。
+- **CI 又抓一个 flaky 根因**：沙箱子进程 `exit` 与末条 IPC 消息顺序无保证，正常跑完被误判"提前退出"。
+  改为 exit 后等 150ms 宽限；本地连跑 5 次稳定，CI 转绿（`c25abc1`）。
+- 350 单测 / lint / typecheck / 保存流程 e2e 全绿。
+
 ## 第 122 轮：README 定位重写（四个场景）
 
 - 按用户要求把 README 的功能叙事改成四块：本地项目文件管理 / vibe coding 小项目管理 /
