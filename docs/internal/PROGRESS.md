@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 第 127 轮：0.7.3 文件树性能三件套 + 项目文档
+
+- 三项一起做：
+  1) **虚拟滚动**：antd Tree 传 `height`（ResizeObserver 跟随容器），外层 overflow:hidden；
+  2) **SSE 失效**：订阅 `fs.changed` → 作废缓存 → 400ms 防抖后强制重载**展开的目录**（根由既有查询失效负责）；
+  3) **大目录免逐条 stat**：关键发现 `TreeNode.size/mtime` 前端无任何消费方（排序按名字），
+     条目 > 200 跳过 stat、标 `statDeferred`；实测 1200 文件的目录树接口 ~10–30ms，小目录零回归。
+- 一个新的"自己挖的坑"：删 `dist-electron-073` 时连带删了 builder 生成的 `latest.yml` 与 `.blockmap`，
+  手动补 yml 又踩了转义（`files:/n`）。结论：**先复制产物再删目录**，别事后重建。
+- 项目文档 `docs/PROJECT.md`（169 行）：定位与四场景、双运行形态与端口、架构分层、五条设计原则、
+  目录职责、三条数据流、开发/测试/发布、文档地图、已知上限与后续方向；README 增加「文档」入口。
+- 发布：0.7.3（140.6MB）verify-dist 自检通过；Release 已建并上传三个附件，API 复核 state=uploaded；
+  下载探测 206 + `MZ`。
+- 全量：361 单测 / 8 e2e / lint / typecheck 全绿。
+
 ## 第 126 轮：0.7.2 发布完成
 
 - 推送 main（到 c1f373f）+ tag `v0.7.2`；Release 已建（非 draft），标题
