@@ -270,7 +270,13 @@ export async function runSandboxPlugin(
       emit(`[stderr] ${chunk.toString('utf8').slice(0, 500)}`);
     });
     child.on('exit', (code) => {
-      if (!done) finish(false, `沙箱进程提前退出（code=${code ?? 'null'}）`);
+      if (done) return;
+      // 退出事件与最后一条 IPC 消息的到达顺序没有保证（CI 上实测 exit 先到，
+      // 于是"插件正常跑完"被误判成"提前退出"，越权拒绝那条也因此偶发失败）。
+      // 给一个短暂宽限期：期间若结果到达就按结果处理，否则才判提前退出。
+      setTimeout(() => {
+        if (!done) finish(false, `沙箱进程提前退出（code=${code ?? 'null'}）`);
+      }, 150);
     });
     child.on('error', (err) => finish(false, `沙箱进程启动失败：${err.message}`));
   });
