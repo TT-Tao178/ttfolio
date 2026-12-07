@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 第 124 轮：0.7.2——大文件预览与无扩展名图片（缺陷修复）
+
+- 用户报障：ComfyUI 目录里文件一多/一大就卡；截图里 `lora_channel_00017_png` 显示"无法加载"。
+- 定位到三处根因：
+  1. ImagePreview 走 `/raw` 取**整份原图**，无缩略图兜底、无体积上限 → 连翻大图内存持续上涨；
+  2. 预览类型只看扩展名，且 `/raw` 按扩展名给 MIME，未知则 `octet-stream` + `nosniff` → 浏览器拒渲染；
+  3. `extOf` 用 `split('.').pop()`，无点号时返回**整条路径**，"无扩展名"判定永远失败。
+- 修法：缩略图优先（1920）→ 缺失回退原图；`/api/fs/stat` 探体积，>32MB 不再自动加载；
+  `/raw` 与 stat 都加魔数嗅探；extOf 改为按 basename 取扩展名。
+- 实测：40MB 图片显示"文件较大（40 MB），已跳过自动预览"+两个出口；无扩展名 PNG 正常渲染（32×32）；
+  `curl` 直测 `/raw` 的 Content-Type 从 `octet-stream` 变 `image/png`。
+- 打包：0.7.2（140.6MB），verify-dist 冒烟通过、包内版本一致；354 单测 / 7 e2e / lint / typecheck 全绿。
+  重编原生模块时又遇 EPERM——这次是被残留的 78xx 测试服务占着，杀干净后 `check-abi --fix` 自动修复。
+- **未完成**：网络中断（Clash 7897 不可达、直连也不通），推送与 Release 上传待网络恢复。
+
 ## 第 123 轮：让「agent 改了什么」真的成立（不只写在 README 里）
 
 - 用户要求把"vibe coding 时直观看到 agent 对文件的修改"当作说明点。核对代码后发现两处硬伤：
