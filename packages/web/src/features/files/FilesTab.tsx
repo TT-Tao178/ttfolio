@@ -42,6 +42,7 @@ import { OfficePreview } from '@/features/docs/OfficePreview';
 import { resolveViewer } from './viewerDispatch';
 import { ComparePickModal } from '@/features/compare/ComparePickModal';
 import { visibleKeysInOrder, rangeSelect, type TreeNodeLike } from './treeSelect';
+import { clearProject, readDir, readExpanded, writeDir, writeExpanded } from './treeCache';
 import { useContentTicket } from '@/lib/contentTicket';
 
 const GIT_COLORS: Record<string, string> = {
@@ -119,16 +120,21 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
   const openPath = useOpenPath();
   /** 树上选中的节点（可能是目录）：作为"删除/新建"的作用对象，与"编辑器打开的文件"分开 */
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [treeData, setTreeData] = useState<DataNode[]>([]);
-  /** 受控展开（面包屑目录段点击时逐层展开定位；普通点击仍走 rc-tree 内部） */
-  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
-  const [filter, setFilter] = useState('');
-  const [newEntry, setNewEntry] = useState<{ kind: 'file' | 'dir' } | null>(null);
-  const [renameTarget, setRenameTarget] = useState<string | null>(null);
   /** 展开失败的节点：懒加载失败必须可见（rc-tree 会吞掉 rejection） */
   const [failedPaths, setFailedPaths] = useState<string[]>([]);
   const failedRef = useRef<string[]>([]);
   failedRef.current = failedPaths;
+
+  // 初始值从模块级缓存恢复：切标签回来树不塌（展开状态 + 已加载子节点都还在）
+  const [treeData, setTreeData] = useState<DataNode[]>(() => {
+    const cached = readDir(projectId, '', showIgnored);
+    return cached === null ? [] : toAntdTree(cached, failedRef.current, projectId);
+  });
+  /** 受控展开（面包屑目录段点击时逐层展开定位；普通点击仍走 rc-tree 内部） */
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>(() => readExpanded(projectId));
+  const [filter, setFilter] = useState('');
+  const [newEntry, setNewEntry] = useState<{ kind: 'file' | 'dir' } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const { message, modal } = App.useApp();
 
   // 右键菜单（第 27 轮重构为容器委托 + 受控固定定位菜单）：mcTarget 是复制/移动弹窗，
@@ -164,7 +170,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
     data: rootData,
     isLoading,
     error,
-    refetch,
+    refetch: refetchRoot,
   } = useQuery({
     queryKey: ['tree', projectId, '', showIgnored],
     queryFn: () =>
@@ -180,10 +186,23 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
     enabled: filter.length > 0,
   });
 
+  // 硬刷新 = 作废目录缓存 + 重新取根；结构变更（删除/移动/重命名）后必须走这条
+  const refetch = useCallback((): void => {
+    clearProject(projectId);
+    void refetchRoot();
+  }, [projectId, refetchRoot]);
+
+  // 展开状态落模块缓存（切标签/重挂载后原样恢复）
+  useEffect(() => {
+    writeExpanded(projectId, expandedKeys);
+  }, [projectId, expandedKeys]);
+
   // 根节点 → 树（合并而非重建：保住已展开分支）
   useEffect(() => {
-    setTreeData((prev) => mergeRoots(prev, toAntdTree(rootData?.nodes ?? [], failedRef.current, projectId)));
-  }, [rootData, projectId]);
+    if (rootData === undefined) return;
+    writeDir(projectId, '', showIgnored, rootData.nodes ?? []);
+    setTreeData((prev) => mergeRoots(prev, toAntdTree(rootData.nodes ?? [], failedRef.current, projectId)));
+  }, [rootData, projectId, showIgnored]);
 
   // 「打开项目默认展开第一个文件」：打开项目落「文件」页签时入口会设置 pendingAutoOpenProject，
   // 这里消费一次——自动选中第一个文本文件（没有文本文件就选第一个文件）；用户主动回到
@@ -215,11 +234,18 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
   const loadChildren = useCallback(
     async (rel: string): Promise<void> => {
       try {
+        // 先查会话缓存（30 秒内不重复扫）；未命中才请求
+        const cached = readDir(projectId, rel, showIgnored);
+        if (cached !== null) {
+          setTreeData((prev) => attachChildren(prev, rel, toAntdTree(cached, failedRef.current, projectId)));
+          return;
+        }
         const r = await api.get<TreeResponse>('/api/fs/tree', {
           projectId,
           path: rel,
           showIgnored: showIgnored ? '1' : '0',
         });
+        writeDir(projectId, rel, showIgnored, r.nodes ?? []);
         setTreeData((prev) =>
           attachChildren(prev, rel, toAntdTree(r.nodes ?? [], failedRef.current, projectId)),
         );
@@ -317,7 +343,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
       // 精确清除选中集（T-128 多选批量删除后不残留失效路径）；单删时 selPaths 本为空
       setSelPaths((prev) => prev.filter((p) => !variables.includes(p)));
       setSelectedPath(null);
-      void refetch();
+      refetch();
     },
     onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '删除失败'),
   });
@@ -374,12 +400,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
         left={
           <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 8 }}>
             <Space size={4} style={{ flexWrap: 'wrap' }}>
-              <Button
-                size="small"
-                icon={<ReloadOutlined />}
-                onClick={() => void refetch()}
-                title="重新读取目录"
-              />
+              <Button size="small" icon={<ReloadOutlined />} onClick={() => refetch()} title="重新读取目录" />
               <Button
                 size="small"
                 icon={<FileAddOutlined />}
@@ -647,7 +668,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
           setExpandedKeys([]);
           // 多选批量移动/复制后旧路径失效，清空选中集（T-128）
           setSelPaths([]);
-          void refetch();
+          refetch();
         }}
       />
 
