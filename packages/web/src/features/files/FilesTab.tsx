@@ -42,7 +42,16 @@ import { OfficePreview } from '@/features/docs/OfficePreview';
 import { resolveViewer } from './viewerDispatch';
 import { ComparePickModal } from '@/features/compare/ComparePickModal';
 import { visibleKeysInOrder, rangeSelect, type TreeNodeLike } from './treeSelect';
-import { clearProject, readDir, readExpanded, writeDir, writeExpanded } from './treeCache';
+import {
+  clearProject,
+  invalidateProject,
+  onTreeInvalidate,
+  readDir,
+  readExpanded,
+  writeDir,
+  writeExpanded,
+} from './treeCache';
+import { subscribeSseEvents } from '@/app/sse';
 import { useContentTicket } from '@/lib/contentTicket';
 
 const GIT_COLORS: Record<string, string> = {
@@ -130,6 +139,9 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
     const cached = readDir(projectId, '', showIgnored);
     return cached === null ? [] : toAntdTree(cached, failedRef.current, projectId);
   });
+  /** 树可视高度：antd Tree 需要像素高度才启用虚拟滚动（只渲染可见行） */
+  const treeBoxRef = useRef<HTMLDivElement>(null);
+  const [treeHeight, setTreeHeight] = useState(0);
   /** 受控展开（面包屑目录段点击时逐层展开定位；普通点击仍走 rc-tree 内部） */
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>(() => readExpanded(projectId));
   const [filter, setFilter] = useState('');
@@ -186,6 +198,17 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
     enabled: filter.length > 0,
   });
 
+  // 可视高度跟随容器（窗口缩放、侧栏折叠、分栏拖动都会变）
+  useEffect(() => {
+    const el = treeBoxRef.current;
+    if (el === null) return;
+    const apply = (): void => setTreeHeight(el.clientHeight);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // 硬刷新 = 作废目录缓存 + 重新取根；结构变更（删除/移动/重命名）后必须走这条
   const refetch = useCallback((): void => {
     clearProject(projectId);
@@ -232,10 +255,10 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
 
   // 展开时懒加载：必须把子节点写回 treeData，否则 rc-tree 拿不到 children（点了不展开）
   const loadChildren = useCallback(
-    async (rel: string): Promise<void> => {
+    async (rel: string, force = false): Promise<void> => {
       try {
-        // 先查会话缓存（30 秒内不重复扫）；未命中才请求
-        const cached = readDir(projectId, rel, showIgnored);
+        // 先查会话缓存（30 秒内不重复扫）；未命中或被强制刷新才请求
+        const cached = force ? null : readDir(projectId, rel, showIgnored);
         if (cached !== null) {
           setTreeData((prev) => attachChildren(prev, rel, toAntdTree(cached, failedRef.current, projectId)));
           return;
@@ -268,6 +291,37 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
     },
     [projectId, showIgnored, message],
   );
+
+  // 展开状态放进 ref：SSE 订阅只挂一次，不随每次展开重订阅
+  const expandedRef = useRef<React.Key[]>(expandedKeys);
+  expandedRef.current = expandedKeys;
+
+  // 外部改动（SSE fs.changed）→ 作废该项目缓存 + 重载当前展开的目录。
+  // 根节点由 app 层 invalidateQueries(['tree', projectId]) 负责，这里只补子目录。
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const offCache = onTreeInvalidate((pid) => {
+      if (pid !== projectId) return;
+      if (timer !== null) clearTimeout(timer);
+      // 合并短时间内的连续事件（watcher 一次保存可能连发数条）
+      timer = setTimeout(() => {
+        timer = null;
+        for (const rel of expandedRef.current.map(String)) {
+          if (rel !== '') void loadChildren(rel, true);
+        }
+      }, 400);
+    });
+    const offSse = subscribeSseEvents((e) => {
+      if (e.event !== 'fs.changed') return;
+      const pid = typeof e.data['projectId'] === 'string' ? e.data['projectId'] : '';
+      if (pid === projectId) invalidateProject(projectId);
+    });
+    return () => {
+      offCache();
+      offSse();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [projectId, loadChildren]);
 
   // 面包屑目录段点击（第 26 轮）：逐层懒加载展开到目标目录并选中——
   // loadChildren 幂等（attachChildren 直接替换该层 children），已展开层重复加载无副作用。
@@ -461,7 +515,13 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
-            <div style={{ flex: 1, overflow: 'auto' }} data-testid="file-tree" onKeyDown={onTreeKeyDown}>
+            <div
+              ref={treeBoxRef}
+              // 虚拟滚动后滚动条由 Tree 自己管理，外层必须 hidden，否则出现双滚动条
+              style={{ flex: 1, overflow: 'hidden' }}
+              data-testid="file-tree"
+              onKeyDown={onTreeKeyDown}
+            >
               {filter.length > 0 ? (
                 (searchData?.results ?? []).length === 0 ? (
                   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="无匹配文件" />
@@ -518,6 +578,7 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
                 <Tree
                   showIcon
                   blockNode
+                  height={treeHeight > 0 ? treeHeight : undefined}
                   treeData={treeData}
                   selectedKeys={multiMode ? selPaths : selectedPath === null ? [] : [selectedPath]}
                   expandedKeys={expandedKeys}

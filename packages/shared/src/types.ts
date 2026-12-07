@@ -129,6 +129,8 @@ export interface TreeNode {
   kind: 'dir' | 'file';
   size?: number;
   mtime?: string;
+  /** 大目录跳过了逐个 stat（省时间）：size/mtime 未知，需要时单独查 /api/fs/stat */
+  statDeferred?: boolean;
   gitState?: 'modified' | 'added' | 'untracked' | 'deleted' | 'conflicted' | 'renamed';
   ignored?: boolean;
   /** 符号链接 / junction（kind 表示"链接目标的类型"） */
