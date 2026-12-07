@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { ok, fail, toApiError, rewatchProject } from './helpers.js';
 import { AppError } from '../core/errors.js';
 import * as fsx from '../core/fsx.js';
-import { assertSafeName, validateRegistrableRoot } from '../core/pathGuard.js';
+import { assertSafeName, isDriveRoot, validateRegistrableRoot } from '../core/pathGuard.js';
 import {
   addProjectsSchema,
   projectPatchSchema,
@@ -141,6 +141,15 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         const absReal = await validateRegistrableRoot(abs);
         const st = fsx.statSafe(absReal);
         if (st === null || !st.isDir) throw new AppError('NOT_FOUND', `不是目录：${p}`);
+        // 盘符根目录护栏：登记 D:// 等于把整盘交给分析器与文件操作白名单，
+        // 必须先让用户知道代价（递归扫描 + 整盘可写），确认后才继续。
+        if (isDriveRoot(absReal) && body.confirmRoot !== true) {
+          throw new AppError(
+            'CONFIRM_REQUIRED',
+            `「${absReal}」是盘符根目录：登记后会对整盘做递归分析与索引（可能很慢），` +
+              '且删除/改名/移动对该盘全部文件生效。确认无误请再次提交。',
+          );
+        }
         const key = pathKey(absReal);
         const dup = getProjectByPathKey(db, key);
         if (dup !== undefined) {
@@ -187,6 +196,9 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         const e = toApiError(err);
+        // 根目录确认不是"这条跳过"而是"整单待确认"：必须冒泡给前端弹窗，
+        // 否则会被当成 skipped 静默吞掉，用户永远看不到那句说明。
+        if (e.code === 'CONFIRM_REQUIRED') throw err;
         skipped[skipped.length] = { path: p, reason: e.message };
       }
     }
