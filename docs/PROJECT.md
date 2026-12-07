@@ -1,8 +1,8 @@
 # ttFolio 项目文档
 
 > 面向：接手维护的开发者、需要快速建立全局印象的人。
-> 深入约束（C-01~C-62）与历史决策请看 `docs/internal/PROJECT-CONTEXT.md`、`docs/internal/DECISIONS.md`，
 > 本文只讲**它是什么、怎么运转、怎么改、怎么发**。
+> 开发过程台账（逐轮进展、决策理由、已知缺口、交接契约）属内部记录，不随仓库发布，需要时向维护者索取。
 
 ## 1. 这是什么
 
@@ -78,7 +78,7 @@ Fastify (packages/server)
 | `electron/`                    | 桌面外壳                          | main.cjs / preload.cjs / embed-host.cjs                                       |
 | `tests/e2e/`                   | 端到端用例                        | Playwright，8 条                                                              |
 | `scripts/`                     | 工程脚本                          | 打包自检 / ABI 守卫 / Release 工具                                            |
-| `docs/internal/`               | 内部文档                          | PROGRESS / DECISIONS / KNOWN-GAPS / PROJECT-CONTEXT                           |
+| `docs/REPO-POLICY.md`          | 仓库准入规范                      | 什么能提交、什么坚决不进                                                      |
 
 命名约定见 `CONTRIBUTING.md`：组件 PascalCase、模块 camelCase、测试与被测同名同目录。
 
@@ -118,7 +118,7 @@ npm run test:e2e     # Playwright（8 条，会先 check-abi + build）
 | 端到端      | 8    | `tests/e2e/*.spec.ts`    | 本地 / 手动触发 CI |
 
 CI（GitHub Actions，Windows）跑：安装 → ABI 守卫 → 类型 → Lint → 单测（约 132 秒）。
-e2e 需下载浏览器，按 `docs/internal/DECISIONS.md` 的决策**不进 push 触发**。
+e2e 需下载浏览器（约 6 分钟），**不进 push 触发**，只在本地或手动触发时跑。
 
 ## 9. 发布
 
@@ -142,16 +142,14 @@ npm rebuild better-sqlite3
 
 ## 10. 文档地图
 
-| 文档                               | 用途                               |
-| ---------------------------------- | ---------------------------------- |
-| `README.md`                        | 用户视角：能做什么、怎么装         |
-| `CONTRIBUTING.md`                  | 目录与命名、提交与 PR              |
-| `CHANGELOG.md`                     | 每版变更（修复 / 体验 / 已知上限） |
-| `docs/internal/PROJECT-CONTEXT.md` | 交接契约：硬约束、红线、模块边界   |
-| `docs/internal/DECISIONS.md`       | 历史决策台账（为什么这么选）       |
-| `docs/internal/KNOWN-GAPS.md`      | 有意保留的缺口（**别当 bug 修**）  |
-| `docs/internal/PROGRESS.md`        | 逐轮进展与实测结论                 |
-| `docs/adr/`                        | 三个关键架构决策的完整推演         |
+| 文档                   | 用途                               |
+| ---------------------- | ---------------------------------- |
+| `README.md`            | 用户视角：能做什么、怎么装         |
+| `CONTRIBUTING.md`      | 目录与命名、提交与 PR              |
+| `CHANGELOG.md`         | 每版变更（修复 / 体验 / 已知上限） |
+| `docs/REPO-POLICY.md`  | 什么能进仓库、什么坚决不进         |
+| （内部，不随仓库发布） | 逐轮台账、决策记录、已知缺口、交接 |
+| `docs/adr/`            | 三个关键架构决策的完整推演         |
 
 ## 11. 已知上限
 

@@ -35,6 +35,11 @@ runtime.json
 *.pfx
 id_rsa*
 
+# ---- 内部运营文档（本地保留，不随仓库发布） ----
+# 台账/决策/缺口/交接/分析报告属于过程记录，含本机路径与未定稿内容，
+# 只留在开发者本地；对外只发布 docs/PROJECT.md 这类稳定文档。
+/docs/internal/
+
 # ---- 测试与临时产物 ----
 .tmp-test/
 coverage/
