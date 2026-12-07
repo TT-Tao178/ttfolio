@@ -133,6 +133,12 @@ npm run dev        # 后端 127.0.0.1:7717 + 前端 localhost:5173
 
 > 打包后本机 `node_modules` 中的 better-sqlite3 为 Electron ABI，继续开发前先 `npm rebuild better-sqlite3`。
 
+## 文档
+
+- [项目文档](docs/PROJECT.md)：架构、数据流、开发与发布流程
+- [贡献指南](CONTRIBUTING.md)：目录与命名、提交约定
+- [变更日志](CHANGELOG.md)：每版改动
+
 ## 反馈
 
 欢迎提交 [Issue](../../issues) 反馈问题与建议。
