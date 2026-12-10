@@ -149,7 +149,8 @@ beforeAll(() => {
 afterAll(async () => {
   await app.close();
   ctx.store.close();
-  fs.rmSync(root, { recursive: true, force: true });
+  // Windows 上 git 子进程的句柄释放有延迟，直接删会撞 EBUSY；重试几次即可
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
 });
 
 describe('渐进复制/校验原语（fsx，FR-4.7）', () => {
