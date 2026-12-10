@@ -8,6 +8,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import React, { useCallback, useEffect, useState } from 'react';
+import brandIcon from '@/assets/brand.png';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/qc';
 import { SettingsProvider, useSettings } from '@/app/settings';
@@ -384,8 +385,11 @@ function Shell(): React.JSX.Element {
         }
       >
         <Tooltip title="工作台总览">
+          {/* 品牌钮：用应用图标本体（与安装包/任务栏同一张 256px 源图），而不是方块字标——
+              用户在桌面上认的是这张图，顶栏再放一个"TT"方块等于给产品两副面孔。 */}
           <Button
-            type="primary"
+            type="text"
+            aria-label="工作台总览"
             data-testid="brand-mark"
             onClick={() =>
               openTab(
@@ -395,20 +399,25 @@ function Shell(): React.JSX.Element {
             }
             style={
               {
-                width: 24,
-                height: 24,
-                minWidth: 24,
+                width: 26,
+                height: 26,
+                minWidth: 26,
                 padding: 0,
-                fontSize: 10,
-                fontWeight: 700,
-                lineHeight: 1,
-                borderRadius: 6,
+                borderRadius: 7,
+                overflow: 'hidden',
                 flexShrink: 0,
                 WebkitAppRegion: 'no-drag',
               } as React.CSSProperties
             }
           >
-            TT
+            <img
+              src={brandIcon}
+              alt=""
+              width={26}
+              height={26}
+              draggable={false}
+              style={{ display: 'block', width: 26, height: 26, borderRadius: 7, objectFit: 'contain' }}
+            />
           </Button>
         </Tooltip>
         <div style={{ flex: 1, minWidth: 0 }}>

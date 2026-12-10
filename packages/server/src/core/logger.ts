@@ -46,6 +46,15 @@ export function createLogger(logDir: string, level = 'info'): pino.Logger {
   const logFile = join(logDir, 'ttfolio.log');
   rotateLogIfNeeded(logFile);
   const dest = pino.destination({ dest: logFile, append: true, sync: false, mkdir: true });
+  /**
+   * 落盘失败（ENOENT / ENOSPC / 目录被清掉）不能变成未捕获异常：
+   * 日志是旁路能力，它坏了不该让进程崩，也不该把测试文件判成失败。
+   * 之前测试并发跑时，"临时目录已删、pino 还在异步 flush" 会抛 ENOENT，
+   * vitest 记成 unhandled error → 整个测试文件 failed（用例本身全绿）。
+   */
+  dest.on('error', () => {
+    /* 忽略：stdout 那一路仍然可用 */
+  });
   return pino(
     { level, base: undefined },
     pino.multistream([
