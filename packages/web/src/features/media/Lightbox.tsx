@@ -49,6 +49,15 @@ export function Lightbox({
   /** 桌面版有原生窗口按钮（右上角 140px），浏览器模式没有——只在有窗控时避让 */
   const hasNativeChrome =
     typeof window !== 'undefined' && (window as { ttfolioNative?: unknown }).ttfolioNative !== undefined;
+  // 全屏时窗口按钮消失，避让留白也应撤掉，否则右侧空一块
+  const [isFs, setIsFs] = useState(false);
+  useEffect(() => {
+    const onFs = (): void => setIsFs(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', onFs);
+    onFs();
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+  const reserveChrome = hasNativeChrome && !isFs;
   void dark;
   const [scale, setScale] = useState<number | null>(null); // null=适应窗口
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -141,7 +150,7 @@ export function Lightbox({
           // 桌面版右上角是原生窗口按钮（titleBarOverlay，宽约 140）：不留位置的话
           // 关闭按钮会被它压住、点不动——用户只能看到"退不出去的灯箱"。
           // 浏览器模式没有窗控，不必留白（否则右侧空一大块）。
-          padding: hasNativeChrome ? '8px 148px 8px 12px' : '8px 12px',
+          padding: reserveChrome ? '8px 148px 8px 12px' : '8px 12px',
           color: 'rgba(255,255,255,.85)',
         }}
       >
