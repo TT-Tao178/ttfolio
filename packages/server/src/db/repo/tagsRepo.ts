@@ -73,14 +73,15 @@ export function deleteTag(db: Database.Database, id: string): number | null {
   return row?.c ?? 0;
 }
 
-/** 按名字查标签（大小写敏感的 UNIQUE 语义由库保证） */
-export function findTagByName(db: Database.Database, name: string): TagWithCount | undefined {
-  const row = getOne<{ id: string; name: string; color: string | null }>(
-    db,
-    'SELECT id, name, color FROM tags WHERE name = ?',
-    [name],
-  );
-  return row === undefined ? undefined : { ...row, projectCount: 0 };
+export interface TagRow {
+  id: string;
+  name: string;
+  color: string | null;
+}
+
+/** 按名字查标签（UNIQUE 由库保证；大小写敏感） */
+export function findTagByName(db: Database.Database, name: string): TagRow | undefined {
+  return getOne<TagRow>(db, 'SELECT id, name, color FROM tags WHERE name = ?', [name]);
 }
 
 export function findTagById(db: Database.Database, id: string): { id: string } | undefined {
