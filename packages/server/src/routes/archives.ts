@@ -16,7 +16,7 @@ import {
   getArchiveViewSnapshot,
   toArchiveInfo,
 } from '../db/repo/docsRepo.js';
-import { getProjectRow } from '../db/repo/projectsRepo.js';
+import { getProjectRow, setHasArch } from '../db/repo/projectsRepo.js';
 import { computeArchiveMeta } from '../core/analyzer/index.js';
 import { logActivity } from '../db/repo/metaRepo.js';
 import { currentActor } from '../core/actor.js';
@@ -81,7 +81,7 @@ export const archivesRoutes: FastifyPluginAsync = async (app) => {
       entryRel: meta.entryRel,
       entrySource: meta.entrySource,
     });
-    db.prepare('UPDATE projects SET has_arch = 1 WHERE id = ?').run(id);
+    setHasArch(db, id, true);
     logActivity(db, {
       kind: 'archive.register',
       level: 'L1',
