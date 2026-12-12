@@ -282,8 +282,18 @@ export async function analyzeProject(
   }
 
   // ---- 语言占比 ----
-  const langs = topLanguages(acc);
-  const primary = langs[0]?.language ?? null;
+  const langsRaw = topLanguages(acc);
+  /**
+   * 素材库判定（0.7.7）：代码文件过少时"语言占比"就是噪声。
+   * 实例：一个装了 910 张 PNG + 1 个 json 的图片目录，图片不参与语言统计，
+   * 结果剩下唯一的 json 被判成「JSON 100%」——卡片上是一条纯黑的满格色条，
+   * 「缺文档」视图里还把它当成没写文档的代码项目。语义在这里是错的。
+   * 阈值取 3：少于 3 个代码文件不足以构成"项目的语言画像"。
+   */
+  const codeFiles = langsRaw.reduce((s, l) => s + l.files, 0);
+  const isAssetLibrary = codeFiles < 3;
+  const langs = isAssetLibrary ? [] : langsRaw;
+  const primary = isAssetLibrary ? null : (langsRaw[0]?.language ?? null);
 
   // ---- 架构图目录登记（默认 项目内 defaultArchDir/） ----
   const archDirAbs = path.join(root, project.defaultArchDir);
