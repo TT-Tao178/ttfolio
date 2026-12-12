@@ -249,7 +249,7 @@ export function ProjectCard({
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span>
-              {p.primaryLanguage ?? '未分析'}
+              {p.primaryLanguage ?? (p.analyzedAt === null ? '未分析' : '无代码文件')}
               {p.languages.length > 0 && p.languages[0] !== undefined ? ` · ${p.languages[0].percent}%` : ''}
             </span>
             <span
