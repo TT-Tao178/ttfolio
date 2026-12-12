@@ -5,7 +5,7 @@
  */
 import { App, Card, Checkbox, Dropdown, Menu, Tag } from 'antd';
 import { LoadingOutlined, MoreOutlined, StarFilled, WarningOutlined } from '@ant-design/icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { CollectionInfo, ProjectSummary } from '@ttfolio/shared';
@@ -24,6 +24,7 @@ import {
 import { ProjectAvatarModal } from '@/features/workbench/ProjectAvatarModal';
 import { ProjectBadge } from '@/components/ProjectBadge';
 import { SEMANTIC } from '@/theme/tokens';
+import { MENU_BOX_STYLE, useMenuPlacement } from '@/lib/useClampedMenuPosition';
 
 export function ProjectCard({
   p,
@@ -65,6 +66,8 @@ export function ProjectCard({
   // 右键菜单（第 28 轮）：受控固定定位菜单——「…」图标的 Dropdown 只覆盖图标本身，
   // 卡片主体右键此前弹的是浏览器默认菜单。菜单 items 与「…」Dropdown 共用一份。
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const ctxPlacement = useMenuPlacement(ctxMenuRef, ctxMenu);
   // 归属集合弹窗：条件渲染 + key=项目 id，每次打开全新挂载（勾选态取打开瞬间快照）
   const [pickerOpen, setPickerOpen] = useState(false);
   // 移除登记/移除并删除（T-129 收敛到共享 hook，与侧栏右键/表格同源；弹窗在 hook 内）
@@ -167,8 +170,9 @@ export function ProjectCard({
         e.preventDefault();
         // 边界收口：贴右边留菜单宽度、贴底下留菜单高度（14 项约 520px），小窗口下保底 8px
         setCtxMenu({
-          x: Math.min(e.clientX, window.innerWidth - 232),
-          y: Math.min(e.clientY, Math.max(8, window.innerHeight - 520)),
+          // 粗钳交给实测 hook：菜单宽度随项数变化，写死 232 会溢出窗口
+          x: e.clientX,
+          y: e.clientY,
         });
       }}
       data-testid="project-card"
@@ -309,12 +313,14 @@ export function ProjectCard({
           容器 onMouseDown 阻止冒泡保证菜单内点击先于关闭执行；卡片 onClick 已排除本容器 */}
       {ctxMenu !== null && (
         <div
+          ref={ctxMenuRef}
           data-testid="project-ctx-menu"
           style={{
             position: 'fixed',
-            left: ctxMenu.x,
-            top: ctxMenu.y,
+            left: ctxPlacement?.left ?? ctxMenu.x,
+            top: ctxPlacement?.top ?? ctxMenu.y,
             zIndex: 1050,
+            ...MENU_BOX_STYLE,
             borderRadius: 8,
             background: SEMANTIC.layoutBg,
             boxShadow: '0 6px 16px rgba(0, 0, 0, 0.16)',
