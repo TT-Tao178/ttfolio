@@ -21,6 +21,8 @@ export interface MenuPos {
 }
 
 const EDGE = 8;
+/** 翻转后与指针之间留的缝隙：原生菜单同款，避免光标压在菜单边缘上看着像"点进菜单" */
+const FLIP_GAP = 4;
 
 export interface Placement {
   left: number;
@@ -61,8 +63,8 @@ export function useMenuPlacement<T extends HTMLElement>(
   const vh = window.innerHeight;
 
   // 先翻转：右/下放不下就整体搬到指针的左/上方
-  const flippedX = anchor.x + size.w > vw - EDGE ? anchor.x - size.w : anchor.x;
-  const flippedY = anchor.y + size.h > vh - EDGE ? anchor.y - size.h : anchor.y;
+  const flippedX = anchor.x + size.w > vw - EDGE ? anchor.x - size.w - FLIP_GAP : anchor.x;
+  const flippedY = anchor.y + size.h > vh - EDGE ? anchor.y - size.h - FLIP_GAP : anchor.y;
 
   // 再钳制：翻转后仍越界（菜单比可用空间还大）才平移
   const left = Math.max(EDGE, Math.min(flippedX, vw - size.w - EDGE));
