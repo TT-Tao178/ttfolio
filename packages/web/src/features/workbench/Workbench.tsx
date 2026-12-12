@@ -122,10 +122,14 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
 
   // 进入集合视图默认切到「集合顺序」——否则用户看到的排序和拖拽结果不一致，会以为拖拽没生效
   useEffect(() => {
-    if (collectionId === null) return;
+    if (collectionId === null) {
+      // 离开集合视图：'member' 这个选项已不存在于下拉里，继续保留会让排序框显示空值
+      setSort((cur) => (cur === 'member' ? settings.cardSort : cur));
+      return;
+    }
     if (sortTouched.current) return;
     setSort('member');
-  }, [collectionId]);
+  }, [collectionId, settings.cardSort]);
 
   const openProjectTab = (p: ProjectSummary): void => {
     // 默认落点跟随设置 default_project_tab（原先硬编码 files，设置里改了不生效）
