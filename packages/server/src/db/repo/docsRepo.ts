@@ -105,6 +105,20 @@ export function deleteMount(db: Database.Database, id: string): boolean {
   return r.changes > 0;
 }
 
+/**
+ * 挂载重新定位：换路径、刷新 path_key 并标记存在。
+ *
+ * 原实现直接写在 `routes/docs.ts` 里（三条列名 + 时间戳都硬编码在路由层），
+ * 迁回 repo，避免改表结构时漏改。
+ */
+export function relocateMount(db: Database.Database, id: string, absPath: string, pathKey: string): void {
+  run(
+    db,
+    'UPDATE project_paths SET path = ?, path_key = ?, exists_ok = 1, last_checked_at = ? WHERE id = ?',
+    [absPath, pathKey, new Date().toISOString(), id],
+  );
+}
+
 export function getMount(db: Database.Database, id: string): (MountInfo & { projectId: string }) | null {
   const row = getOne<ProjectPathRow>(db, 'SELECT * FROM project_paths WHERE id = ?', [id]);
   if (row === undefined) return null;
