@@ -17,6 +17,7 @@ import {
   FilterOutlined,
   StarFilled,
   StarOutlined,
+  SwapOutlined,
   TagsOutlined,
 } from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
@@ -28,6 +29,7 @@ import { useSettings } from '@/app/settings';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { groupHead, viewRowLabel, viewTitle } from '@/components/sidebar/SidebarHelpers';
 import { CollectionPickerModal } from '@/features/workbench/CollectionPickerModal';
+import { MoveToCollectionModal } from '@/features/workbench/MoveToCollectionModal';
 import { CollectionEditModal, type CollectionEditTarget } from '@/features/workbench/CollectionEditModal';
 import { CustomViewModal } from '@/features/workbench/CustomViewModal';
 import { downloadProjectReport, useRemoveProject } from '@/features/workbench/projectMenu';
@@ -144,6 +146,7 @@ export function Sidebar(): React.JSX.Element {
   const [pickerProject, setPickerProject] = useState<ProjectSummary | null>(null);
   // 改别名（右键入口）：值在打开瞬间取快照，Modal 每次重建（同 ProjectPage 的 destroyOnClose 理由）
   const [aliasTarget, setAliasTarget] = useState<ProjectSummary | null>(null);
+  const [moveTarget, setMoveTarget] = useState<ProjectSummary | null>(null);
   const [aliasDraft, setAliasDraft] = useState('');
   // 集合编辑弹窗（重命名/备注）
   const [editingCol, setEditingCol] = useState<CollectionEditTarget | null>(null);
@@ -295,6 +298,7 @@ export function Sidebar(): React.JSX.Element {
           { type: 'divider' as const },
           { key: 'alias', label: '改别名…', icon: <EditOutlined /> },
           { key: 'collections', label: '归属集合…', icon: <AppstoreOutlined /> },
+          { key: 'move-to', label: '移动到集合…', icon: <SwapOutlined /> },
           {
             key: 'pin',
             label: ctxProject.isPinned ? '取消固定' : '固定',
@@ -386,6 +390,22 @@ export function Sidebar(): React.JSX.Element {
       void message.error(e instanceof ApiClientError ? e.message : '加入集合失败');
     }
   };
+  /** 集合树拖拽换父级：把 childId 挪到 parentId 之下（服务端校验防环与深度 ≤3） */
+  const moveCollectionUnder = async (childId: string, parentId: string): Promise<void> => {
+    if (childId === parentId) return;
+    const child = (collections ?? []).find((c) => c.id === childId);
+    const parent = (collections ?? []).find((c) => c.id === parentId);
+    try {
+      await api.patch(`/api/collections/${childId}`, { parentId });
+      void message.success(`「${child?.name ?? '集合'}」已移到「${parent?.name ?? '集合'}」下`);
+      void queryClient.invalidateQueries({ queryKey: ['collections'] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    } catch (e) {
+      // 400 的常见原因：规则集合不可有父、深度超 3、父子成环——都用服务端的原话
+      void message.error(e instanceof ApiClientError ? e.message : '移动集合失败');
+    }
+  };
+
   const openCollectionView = (cid: string): void => {
     // 「未分配」是虚拟分组（无真实集合 id），点击落到 unassigned 卡片墙
     if (cid === 'unassigned') {
@@ -474,6 +494,9 @@ export function Sidebar(): React.JSX.Element {
           break;
         case 'collections':
           setPickerProject(p);
+          break;
+        case 'move-to':
+          setMoveTarget(p);
           break;
         case 'pin':
           pin.mutate(p);
@@ -608,8 +631,17 @@ export function Sidebar(): React.JSX.Element {
             label: (
               <span
                 data-collection-id={c.id}
+                draggable
+                onDragStart={(e) => {
+                  // 集合树拖动换父级（0.7.7）：与"卡片拖入集合"共用同一条视觉通道，但数据类型不同
+                  e.dataTransfer.setData('application/x-ttfolio-collection', c.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
                 onDragOver={(e) => {
-                  if (!e.dataTransfer.types.includes('application/x-ttfolio-projects')) return;
+                  const types = e.dataTransfer.types;
+                  const isProject = types.includes('application/x-ttfolio-projects');
+                  const isCollection = types.includes('application/x-ttfolio-collection');
+                  if (!isProject && !isCollection) return;
                   if (c.kind === 'rule') return; // 规则集合不是拖拽目标（FR-16.2）
                   e.preventDefault();
                   e.stopPropagation();
@@ -622,6 +654,11 @@ export function Sidebar(): React.JSX.Element {
                   e.preventDefault();
                   e.stopPropagation();
                   setDragOverCol(null);
+                  const childId = e.dataTransfer.getData('application/x-ttfolio-collection');
+                  if (childId !== '') {
+                    void moveCollectionUnder(childId, c.id);
+                    return;
+                  }
                   void dropIntoCollection(c.id, e.dataTransfer);
                 }}
                 style={{
@@ -1017,6 +1054,9 @@ export function Sidebar(): React.JSX.Element {
             />
           </div>
         )}
+      {moveTarget !== null && (
+        <MoveToCollectionModal key={moveTarget.id} project={moveTarget} onClose={() => setMoveTarget(null)} />
+      )}
       {/* 改别名：只写索引库，不动磁盘；空值 = 清除别名（服务端把 '' 归一为 null） */}
       <Modal
         title="改别名（仅写索引库，不动磁盘，L1）"
