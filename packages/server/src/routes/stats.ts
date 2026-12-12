@@ -110,7 +110,9 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
     const archived =
       db
         .prepare<[], { c: number }>(
-          'SELECT COUNT(*) AS c FROM projects WHERE deleted_at IS NULL AND is_archived = 1',
+          // 列名是 status（'active' | 'archived'）；历史上写过 is_archived，该列从未存在，
+          // 这条 SQL 一直抛 SQLITE_ERROR —— 统计面板整页因此「加载失败」。
+          "SELECT COUNT(*) AS c FROM projects WHERE deleted_at IS NULL AND status = 'archived'",
         )
         .get()?.c ?? 0;
 
