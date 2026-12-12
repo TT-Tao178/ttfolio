@@ -518,10 +518,10 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                             background: 'rgba(128,128,128,.08)',
                           }}
                         >
-                          {/* 图片格：缩略图还没生成（或生成失败）时直接回退原图。
-                              此前只认 `st.g`，缩略图 404 就永远停在占位图标——
-                              用户看到的是"素材页全是灰色胶片"，点开也是空白。 */}
-                          {it.kind === 'image' ? (
+                          {/* 图片格：缩略图就绪用缩略图；**只有明确失败**才回退原图。
+                              不能对 "还没生成"（idle/loading）也回退——大目录（上千张）
+                              会瞬间变成拉上千张原图，比占位图更糟。 */}
+                          {st?.g !== undefined || st?.status === 'failed' ? (
                             <img
                               src={
                                 st?.g !== undefined
@@ -545,10 +545,11 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                                 objectFit: view.fit === 'cover' ? 'cover' : 'contain',
                               }}
                             />
-                          ) : st?.status === 'failed' ? (
-                            cellIcon(it.kind, geo.cellH)
-                          ) : (
+                          ) : // 缩略图还没生成：视频/音频本来就是图标，图片显示加载态
+                          it.kind === 'image' ? (
                             <Spin size="small" />
+                          ) : (
+                            cellIcon(it.kind, geo.cellH)
                           )}
                         </div>
                         <div
