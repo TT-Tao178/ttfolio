@@ -133,6 +133,7 @@ export function ProjectCard({
     <Card
       hoverable
       size="small"
+      data-card-project-id={p.id}
       draggable={dragIds !== undefined}
       onDragStart={(e) => {
         if (dragIds === undefined || dragIds.length === 0) return;
