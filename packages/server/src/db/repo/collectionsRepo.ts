@@ -107,24 +107,52 @@ export function setCollectionMembers(
     if (replace) {
       run(db, 'DELETE FROM collection_members WHERE collection_id = ?', [collectionId]);
     }
+    let order = replace ? 0 : (nextMemberOrder(db, collectionId) as number);
     for (const pid of projectIds) {
       run(
         db,
-        'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, 0)',
-        [collectionId, pid],
+        'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, ?)',
+        [collectionId, pid, order],
       );
+      order += 1;
     }
   });
   tx();
 }
 
 /** 单个项目加入集合（批量操作台用）：幂等 */
+/** 单个项目加入集合（批量操作台用）：幂等；新成员排在现有成员之后（不再写死 0） */
 export function addCollectionMember(db: Database.Database, collectionId: string, projectId: string): void {
+  const next = nextMemberOrder(db, collectionId);
   run(
     db,
-    'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, 0)',
-    [collectionId, projectId],
+    'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, ?)',
+    [collectionId, projectId, next],
   );
+}
+
+/** 下一个可用序号：max(sort_order) + 1（空集合从 0 开始） */
+export function nextMemberOrder(db: Database.Database, collectionId: string): number {
+  const row = getOne<{ m: number | null }>(
+    db,
+    'SELECT MAX(sort_order) AS m FROM collection_members WHERE collection_id = ?',
+    [collectionId],
+  );
+  return (row?.m ?? -1) + 1;
+}
+
+/** 集合内拖拽排序：按传入顺序重写 sort_order（单事务，越界 id 忽略） */
+export function setMemberOrder(db: Database.Database, collectionId: string, projectIds: string[]): void {
+  const tx = db.transaction(() => {
+    projectIds.forEach((pid, i) => {
+      run(db, 'UPDATE collection_members SET sort_order = ? WHERE collection_id = ? AND project_id = ?', [
+        i,
+        collectionId,
+        pid,
+      ]);
+    });
+  });
+  tx();
 }
 
 export function removeCollectionMember(db: Database.Database, collectionId: string, projectId: string): void {
