@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('ttfolioNative', {
    * 主进程校验扩展名/大小并缩放；失败返回 null，渲染层自行解码兜底。
    */
   thumbDecode: (absPath, maxPx) => ipcRenderer.invoke('tt:thumb-decode', String(absPath), Number(maxPx)),
+  /** 把项目内的图片文件写入系统剪贴板（只接受绝对路径，主进程再校验扩展名与大小） */
+  copyImageFile: (absPath) => ipcRenderer.invoke('tt:copy-image', String(absPath)),
   /**
    * 集成终端（FR-14.2 / T-104）：伪终端跑在主进程，这里只做受控收发。
    * 只暴露 create/write/resize/kill 与两个订阅；不暴露任意进程执行能力。
