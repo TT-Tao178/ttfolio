@@ -88,7 +88,19 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
     queryFn: () => api.get<ProjectSummary[]>('/api/projects', { ...filters, q, sort }),
   });
 
-  const projects = (allProjects ?? []).filter((p) => !pinnedOnly || p.isPinned);
+  const currentCollection =
+    collectionId !== null ? (collections ?? []).find((c) => c.id === collectionId) : undefined;
+  const baseProjects = (allProjects ?? []).filter((p) => !pinnedOnly || p.isPinned);
+  /* 集合内拖拽排序（0.7.7）：`sort=member` 时按集合成员顺序展示，
+     与「最近打开 / 名称」这类全局排序并列；离开集合视图就回落到全局排序。 */
+  const projects =
+    currentCollection !== undefined && sort === 'member'
+      ? [...baseProjects].sort((a, b) => {
+          const ia = currentCollection.projectIds.indexOf(a.id);
+          const ib = currentCollection.projectIds.indexOf(b.id);
+          return (ia === -1 ? Number.MAX_SAFE_INTEGER : ia) - (ib === -1 ? Number.MAX_SAFE_INTEGER : ib);
+        })
+      : baseProjects;
 
   // 范围选（Shift）：以当前视图顺序（projects）为准；普通点击更新锚点
   const toggleSelect = (id: string, opts?: { shift?: boolean }): void => {
@@ -107,6 +119,13 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
   };
   const allIds = projects.map((p) => p.id);
   const allSelected = projects.length > 0 && allIds.every((id) => selectedIds.includes(id));
+
+  // 进入集合视图默认切到「集合顺序」——否则用户看到的排序和拖拽结果不一致，会以为拖拽没生效
+  useEffect(() => {
+    if (collectionId === null) return;
+    if (sortTouched.current) return;
+    setSort('member');
+  }, [collectionId]);
 
   const openProjectTab = (p: ProjectSummary): void => {
     // 默认落点跟随设置 default_project_tab（原先硬编码 files，设置里改了不生效）
@@ -133,6 +152,14 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
   const analyze = useMutation({
     mutationFn: (ids: string[]) => api.post('/api/projects/analyze', { projectIds: ids }),
     onSuccess: () => void message.success('已开始重新分析'),
+  });
+
+  /** 集合内拖拽排序：把拖动的一组 id 落到目标位置后整体重写成员顺序 */
+  const reorderMembers = useMutation({
+    mutationFn: (v: { collectionId: string; ids: string[] }): Promise<unknown> =>
+      api.post(`/api/collections/${v.collectionId}/members/reorder`, { ids: v.ids }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['collections'] }),
+    onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '调整顺序失败'),
   });
 
   // 移除登记/移除并删除（T-129 收敛到共享 hook：与卡片菜单/侧栏右键同源，弹窗在 hook 内）
@@ -277,6 +304,7 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
                 }}
                 style={{ width: 140 }}
                 options={[
+                  ...(collectionId !== null ? [{ value: 'member', label: '集合顺序（可拖动）' }] : []),
                   { value: 'last_opened', label: '最近打开' },
                   { value: 'last_commit', label: '最近提交' },
                   { value: 'name', label: '名称' },
@@ -372,6 +400,40 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
             >
               {view === 'card' ? (
                 <div
+                  onDragOver={(e) => {
+                    // 只有「集合视图 + 集合顺序」才接管：其它排序下拖动并无意义
+                    if (currentCollection === undefined || sort !== 'member') return;
+                    if (!e.dataTransfer.types.includes('application/x-ttfolio-projects')) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onDrop={(e) => {
+                    if (currentCollection === undefined || sort !== 'member') return;
+                    const raw = e.dataTransfer.getData('application/x-ttfolio-projects');
+                    if (raw === '') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    let dragged: string[] = [];
+                    try {
+                      const parsed: unknown = JSON.parse(raw);
+                      if (Array.isArray(parsed)) {
+                        dragged = parsed.filter((x): x is string => typeof x === 'string');
+                      }
+                    } catch {
+                      return;
+                    }
+                    if (dragged.length === 0) return;
+                    const targetEl = (e.target as HTMLElement).closest('[data-card-project-id]');
+                    const targetId = targetEl?.getAttribute('data-card-project-id') ?? null;
+                    const rest = currentCollection.projectIds.filter((id) => !dragged.includes(id));
+                    let insertAt = rest.length;
+                    if (targetId !== null && !dragged.includes(targetId)) {
+                      const i = rest.indexOf(targetId);
+                      if (i >= 0) insertAt = i;
+                    }
+                    const next = [...rest.slice(0, insertAt), ...dragged, ...rest.slice(insertAt)];
+                    reorderMembers.mutate({ collectionId: currentCollection.id, ids: next });
+                  }}
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
