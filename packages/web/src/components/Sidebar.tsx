@@ -122,15 +122,24 @@ export function Sidebar(): React.JSX.Element {
   } | null>(null);
   // 归属集合弹窗：条件渲染 + key=项目 id，每次打开全新挂载（勾选态取打开瞬间快照）
   const aliasMutation = useMutation({
-    mutationFn: (v: { id: string; alias: string }): Promise<unknown> =>
-      api.patch(`/api/projects/${v.id}`, { alias: v.alias.trim() }),
+    // PATCH /api/projects/:id 带乐观锁：rev 必填（API-5），缺了直接 400「参数不合法」
+    mutationFn: (v: { id: string; rev: number; alias: string }): Promise<unknown> =>
+      api.patch(`/api/projects/${v.id}`, { rev: v.rev, alias: v.alias.trim() }),
     onSuccess: () => {
       void message.success('别名已更新');
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
       void queryClient.invalidateQueries({ queryKey: ['project'] });
       setAliasTarget(null);
     },
-    onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '保存失败'),
+    onError: (e) => {
+      // 409 REV_CONFLICT：别处改过该项目，刷新后让用户重试（不自动重放，避免覆盖别人的改动）
+      if (e instanceof ApiClientError && e.code === 'REV_CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: ['projects'] });
+        void message.warning('该项目刚被其它窗口修改，已刷新，请重新保存');
+        return;
+      }
+      void message.error(e instanceof ApiClientError ? e.message : '保存失败');
+    },
   });
   const [pickerProject, setPickerProject] = useState<ProjectSummary | null>(null);
   // 改别名（右键入口）：值在打开瞬间取快照，Modal 每次重建（同 ProjectPage 的 destroyOnClose 理由）
@@ -1016,7 +1025,7 @@ export function Sidebar(): React.JSX.Element {
         onCancel={() => setAliasTarget(null)}
         onOk={() => {
           if (aliasTarget === null) return;
-          aliasMutation.mutate({ id: aliasTarget.id, alias: aliasDraft });
+          aliasMutation.mutate({ id: aliasTarget.id, rev: aliasTarget.rev, alias: aliasDraft });
         }}
         confirmLoading={aliasMutation.isPending}
         okText="保存"
