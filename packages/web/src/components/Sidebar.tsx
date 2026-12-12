@@ -20,7 +20,7 @@ import {
   SwapOutlined,
   TagsOutlined,
 } from '@ant-design/icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppStore, type TabLocation } from '@/app/store';
 import { api, ApiClientError } from '@/lib/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ import { ProjectBadge } from '@/components/ProjectBadge';
 import { SEMANTIC } from '@/theme/tokens';
 import { AccountBar } from '@/features/profile/AccountBar';
 import { openAgo } from '@/lib/format';
+import { MENU_BOX_STYLE, useMenuPlacement } from '@/lib/useClampedMenuPosition';
 import { Tooltip } from 'antd';
 
 type MenuKey = string;
@@ -254,8 +255,9 @@ export function Sidebar(): React.JSX.Element {
       const id = el?.getAttribute(attr) ?? '';
       // 13 行菜单（10 项 + 3 分隔，T-129 增移除/删除两项）：贴右边留菜单宽度、贴底下留菜单高度，小窗口保底 8px
       setCtxMenu({
-        x: Math.min(e.clientX, window.innerWidth - 232),
-        y: Math.min(e.clientY, Math.max(8, window.innerHeight - 440)),
+        // 初值只做粗钳（不写死菜单宽高），精确贴边由 useClampedMenuPosition 按实测尺寸修正
+        x: e.clientX,
+        y: e.clientY,
         kind,
         id,
       });
@@ -282,6 +284,9 @@ export function Sidebar(): React.JSX.Element {
       window.removeEventListener('keydown', onKey);
     };
   }, [ctxMenu]);
+
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const ctxPlacement = useMenuPlacement(ctxMenuRef, ctxMenu);
 
   const ctxProject =
     ctxMenu?.kind === 'project' ? (projects ?? []).find((x) => x.id === ctxMenu.id) : undefined;
@@ -1032,12 +1037,15 @@ export function Sidebar(): React.JSX.Element {
       {ctxMenu !== null &&
         (ctxProject !== undefined || ctxCollection !== undefined || ctxView !== undefined) && (
           <div
+            ref={ctxMenuRef}
             data-testid="sidebar-ctx-menu"
             style={{
               position: 'fixed',
-              left: ctxMenu.x,
-              top: ctxMenu.y,
+              // 锚点固定在指针，坐标由 useMenuPlacement 按实测尺寸算出（翻转优先）
+              left: ctxPlacement?.left ?? ctxMenu.x,
+              top: ctxPlacement?.top ?? ctxMenu.y,
               zIndex: 1050,
+              ...MENU_BOX_STYLE,
               borderRadius: 8,
               background: SEMANTIC.layoutBg,
               boxShadow: '0 6px 16px rgba(0, 0, 0, 0.16)',
