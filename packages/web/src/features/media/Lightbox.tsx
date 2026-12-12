@@ -46,6 +46,9 @@ export function Lightbox({
   useContentTicket(projectId);
   const item = items[index];
   const dark = false; // 灯箱固定深底，与主题无关
+  /** 桌面版有原生窗口按钮（右上角 140px），浏览器模式没有——只在有窗控时避让 */
+  const hasNativeChrome =
+    typeof window !== 'undefined' && (window as { ttfolioNative?: unknown }).ttfolioNative !== undefined;
   void dark;
   const [scale, setScale] = useState<number | null>(null); // null=适应窗口
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -78,8 +81,12 @@ export function Lightbox({
   // 键盘：←/→ 翻页、Esc 关闭、空格播放暂停
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === 'Escape') {
+        // 全屏状态下浏览器会先吃掉 Esc 去退出全屏，灯箱却留在原地——
+        // 用户按一次以为"没反应"，按第二次才关。这里主动两步一起做。
+        if (document.fullscreenElement !== null) void document.exitFullscreen();
+        onClose();
+      } else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'ArrowRight') go(1);
       else if (e.key === ' ' && item?.kind !== 'audio') {
         e.preventDefault();
@@ -131,7 +138,10 @@ export function Lightbox({
           display: 'flex',
           alignItems: 'center',
           gap: 8,
-          padding: '8px 12px',
+          // 桌面版右上角是原生窗口按钮（titleBarOverlay，宽约 140）：不留位置的话
+          // 关闭按钮会被它压住、点不动——用户只能看到"退不出去的灯箱"。
+          // 浏览器模式没有窗控，不必留白（否则右侧空一大块）。
+          padding: hasNativeChrome ? '8px 148px 8px 12px' : '8px 12px',
           color: 'rgba(255,255,255,.85)',
         }}
       >
@@ -205,6 +215,12 @@ export function Lightbox({
       <div
         style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', textAlign: 'center' }}
         onMouseDown={(e) => {
+          // 点击空白（不是图片本身）= 关闭：这是最直觉的退出方式，用户不必去找 Esc
+          if (e.target === e.currentTarget) {
+            dragRef.current = null;
+            onClose();
+            return;
+          }
           if (item.kind !== 'image') return;
           dragRef.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
         }}
@@ -313,7 +329,7 @@ export function Lightbox({
       <div
         style={{ padding: '4px 12px 8px', color: 'rgba(255,255,255,.45)', fontSize: 12, textAlign: 'center' }}
       >
-        ←/→ 翻页 · Esc 关闭 · 图片 Ctrl+滚轮缩放拖动平移 · 空格放映{loop ? ' · 循环开' : ''}
+        ←/→ 翻页 · Esc 或点空白处关闭 · 图片 Ctrl+滚轮缩放拖动平移 · 空格放映{loop ? ' · 循环开' : ''}
       </div>
     </div>
   );
