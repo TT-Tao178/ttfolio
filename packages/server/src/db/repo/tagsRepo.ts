@@ -72,3 +72,30 @@ export function deleteTag(db: Database.Database, id: string): number | null {
   if (r.changes === 0) return null;
   return row?.c ?? 0;
 }
+
+/** 按名字查标签（大小写敏感的 UNIQUE 语义由库保证） */
+export function findTagByName(db: Database.Database, name: string): TagWithCount | undefined {
+  const row = getOne<{ id: string; name: string; color: string | null }>(
+    db,
+    'SELECT id, name, color FROM tags WHERE name = ?',
+    [name],
+  );
+  return row === undefined ? undefined : { ...row, projectCount: 0 };
+}
+
+export function findTagById(db: Database.Database, id: string): { id: string } | undefined {
+  return getOne<{ id: string }>(db, 'SELECT id FROM tags WHERE id = ?', [id]);
+}
+
+export function createTag(db: Database.Database, id: string, name: string): void {
+  run(db, 'INSERT INTO tags (id, name) VALUES (?, ?)', [id, name]);
+}
+
+/** 给项目挂标签：幂等（重复挂载不报错、不产生重复行） */
+export function attachTag(db: Database.Database, projectId: string, tagId: string): void {
+  run(db, 'INSERT OR IGNORE INTO project_tags (project_id, tag_id) VALUES (?, ?)', [projectId, tagId]);
+}
+
+export function detachTag(db: Database.Database, projectId: string, tagId: string): void {
+  run(db, 'DELETE FROM project_tags WHERE project_id = ? AND tag_id = ?', [projectId, tagId]);
+}
