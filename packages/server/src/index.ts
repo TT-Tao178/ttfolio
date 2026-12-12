@@ -10,6 +10,7 @@ import { WatcherManager } from './core/watcher.js';
 import { TrashService } from './core/trash.js';
 import { LibraryStore } from './db/index.js';
 import { runMigrations, integrityCheck } from './db/migrate.js';
+import { repairSchemaDrift } from './db/repair.js';
 import { buildApp } from './app.js';
 import { startUserContentServer } from './static/userContent.js';
 import { listIgnoreRules } from './db/repo/rulesRepo.js';
@@ -83,6 +84,15 @@ async function main(): Promise<void> {
   const mig = runMigrations(db, layout.backupDir);
   if (mig.applied.length > 0) {
     logger.info({ mod: 'boot', msg: `migrations applied: ${mig.applied.map((m) => m.file).join(', ')}` });
+  }
+  // 结构漂移兜底：迁移文件比库版本"晚出生"时会被永久跳过（0016 就是这么丢的），
+  // 这里按 PRAGMA 实际列补齐，幂等且只加列。
+  const fixed = repairSchemaDrift(db);
+  if (fixed.length > 0) {
+    logger.warn({
+      mod: 'boot',
+      msg: `schema drift repaired: ${fixed.map((f) => `${f.table}.${f.column}`).join(', ')}`,
+    });
   }
 
   // ---- 个人主页（FR-13.7）：审计 actor 默认取用户名 ----
