@@ -11,6 +11,7 @@ import {
   listActivity,
 } from '../db/repo/metaRepo.js';
 import { clearLibraryTables, ensureDefaultSession } from '../db/repo/maintenanceRepo.js';
+import { memorySnapshot } from '../core/memory.js';
 import {
   listIgnoreRules,
   createIgnoreRule,
@@ -131,6 +132,10 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
           )
           .get()?.t ?? null,
       uptime: Math.floor((Date.now() - ctx.startedAt) / 1000),
+      // 内存与连接数（0.7.5）：排查"是不是泄漏"时不用再起浏览器抓 heap，
+      // 直接看这里随时间的变化即可；单位统一 MB（1 位小数）。
+      memory: memorySnapshot(),
+      sseClients: ctx.sse.clientCount(),
       dataDir: ctx.layout.dataDir,
       trashDir: ctx.layout.trashDir,
       backupDir: ctx.layout.backupDir,
