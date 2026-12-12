@@ -21,11 +21,12 @@ import {
   deleteMount,
   getMount,
   setMountExists,
+  relocateMount,
   pathKey,
   listAllMounts,
 } from '../db/repo/docsRepo.js';
 import { getProjectRow, listProjects } from '../db/repo/projectsRepo.js';
-import { logActivity, getSetting, recordRecentFile } from '../db/repo/metaRepo.js';
+import { logActivity, getSetting, setSetting, recordRecentFile } from '../db/repo/metaRepo.js';
 import { resolveInProject } from '../roots.js';
 import { buildMatcher } from '../core/search.js';
 import { currentActor } from '../core/actor.js';
@@ -293,9 +294,7 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
     }
     const key = pathKey(b.path);
     if (!list.includes(key)) list.push(key);
-    db.prepare(
-      'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    ).run(SETTING_KEYS.docRootBlacklist, JSON.stringify(list), new Date().toISOString());
+    setSetting(db, SETTING_KEYS.docRootBlacklist, JSON.stringify(list));
     return ok({ blacklisted: true });
   });
 
@@ -355,9 +354,7 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
         }
         const key = pathKey(m.path);
         if (!list.includes(key)) list.push(key);
-        db.prepare(
-          'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        ).run(SETTING_KEYS.docRootBlacklist, JSON.stringify(list), new Date().toISOString());
+        setSetting(db, SETTING_KEYS.docRootBlacklist, JSON.stringify(list));
       }
       ctx.sse.publish('project.updated', { projectId: m.projectId });
     }
@@ -372,9 +369,7 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
     const st = fsx.statSafe(abs);
     if (st === null) return fail('NOT_FOUND', '新路径不存在', 404);
     const db = ctx.db();
-    db.prepare(
-      'UPDATE project_paths SET path = ?, path_key = ?, exists_ok = 1, last_checked_at = ? WHERE id = ?',
-    ).run(abs, pathKey(abs), new Date().toISOString(), id);
+    relocateMount(db, id, abs, pathKey(abs));
     return ok({ relocated: true });
   });
 
