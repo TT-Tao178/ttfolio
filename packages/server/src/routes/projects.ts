@@ -695,13 +695,19 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     if (b.name === undefined || b.name.trim() === '') return fail('INVALID_NAME', '标签名不能为空');
     const db = ctx.db();
     const name = b.name.trim();
-    let tag = findTagByName(db, name);
-    if (tag === undefined) {
+    const found = findTagByName(db, name);
+    let tagId: string;
+    let tag: { id: string; name: string; color: string | null };
+    if (found === undefined) {
       const tid = ulid();
       createTag(db, tid, name);
-      tag = { id: tid, name, color: null, projectCount: 0 };
+      tagId = tid;
+      tag = { id: tid, name, color: null };
+    } else {
+      tagId = found.id;
+      tag = found;
     }
-    attachTag(db, id, tag.id);
+    attachTag(db, id, tagId);
     ctx.sse.publish('project.updated', { projectId: id });
     return ok(tag);
   });
