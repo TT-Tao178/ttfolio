@@ -30,6 +30,7 @@ import { parseSubTab } from './parseSubTab';
 import { BatchActionBar } from './BatchActionBar';
 export { parseSubTab };
 import { SEMANTIC } from '@/theme/tokens';
+import { MENU_BOX_STYLE, useMenuPlacement } from '@/lib/useClampedMenuPosition';
 
 export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Element {
   const { settings } = useSettings();
@@ -54,6 +55,8 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
   const [pickerProject, setPickerProject] = useState<ProjectSummary | null>(null);
   const [relocateProject, setRelocateProject] = useState<ProjectSummary | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; projectId: string } | null>(null);
+  const tableMenuRef = useRef<HTMLDivElement>(null);
+  const tablePlacement = useMenuPlacement(tableMenuRef, ctxMenu);
   // 批量多选（FR-13.10 / T-107；第 90 轮收敛为显式选择模式，用户 2026-10-31 点名）：
   // 右上角「选择」按钮进入；非模式零选择入口（无 hover 复选框、Ctrl+点即打开）。
   // 卡片点选 / 表格行选择框共享同一份选中集；Shift+点击从锚点做范围选（T-128 同手势）。
@@ -477,8 +480,8 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
                     onContextMenu: (e) => {
                       e.preventDefault();
                       setCtxMenu({
-                        x: Math.min(e.clientX, window.innerWidth - 232),
-                        y: Math.min(e.clientY, Math.max(8, window.innerHeight - 520)),
+                        x: e.clientX,
+                        y: e.clientY,
                         projectId: p.id,
                       });
                     },
@@ -524,12 +527,14 @@ export function Workbench({ subTab }: { subTab: string | null }): React.JSX.Elem
                 const menu = menuFor(p);
                 return (
                   <div
+                    ref={tableMenuRef}
                     data-testid="table-row-ctx-menu"
                     style={{
                       position: 'fixed',
-                      left: ctxMenu.x,
-                      top: ctxMenu.y,
+                      left: tablePlacement?.left ?? ctxMenu.x,
+                      top: tablePlacement?.top ?? ctxMenu.y,
                       zIndex: 1050,
+                      ...MENU_BOX_STYLE,
                       borderRadius: 8,
                       background: SEMANTIC.layoutBg,
                       boxShadow: '0 6px 16px rgba(0, 0, 0, 0.16)',
