@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { App, Button, Empty, Segmented, Slider, Spin, Tag, Tooltip } from 'antd';
+import { App, Button, Dropdown, Empty, Segmented, Slider, Spin, Tag, Tooltip } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   AppstoreOutlined,
   BlockOutlined,
@@ -180,6 +181,102 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     }
     return arr;
   }, [mergedItems, colorFilter, similar]);
+
+  /** 相对路径 → 绝对路径（「复制完整路径」与「在资源管理器中显示」共用） */
+  const absOf = (rel: string): string => {
+    const root = detail?.dirPath ?? '';
+    const sep = root.includes('\\') ? '\\' : '/';
+    return `${root}${root.endsWith(sep) ? '' : sep}${rel.replace(/\//g, sep)}`;
+  };
+
+  /** 复制图片本身到剪贴板（可直接粘到微信/文档）；不支持时把路径复制走，别让用户空手 */
+  const copyImage = async (it: MediaItem): Promise<void> => {
+    const abs = absOf(it.path);
+    // 桌面版优先走主进程：Web Clipboard 对图片支持不稳（常见 NotAllowedError）
+    const native = (window as { ttfolioNative?: { copyImageFile?: (p: string) => Promise<boolean> } })
+      .ttfolioNative;
+    if (native?.copyImageFile !== undefined) {
+      const ok = await native.copyImageFile(abs);
+      if (ok) {
+        void message.success('图片已复制到剪贴板');
+        return;
+      }
+      void message.warning('这张图无法写入剪贴板（可能格式不受支持），已改为复制路径');
+      await navigator.clipboard.writeText(abs);
+      return;
+    }
+    // 浏览器模式：Web Clipboard 直接写图片，失败再退回路径
+    try {
+      const resp = await fetch(rawUrl(projectId, it.path));
+      if (!resp.ok) throw new Error(String(resp.status));
+      const blob = await resp.blob();
+      const type = blob.type.startsWith('image/') ? blob.type : 'image/png';
+      await navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
+      void message.success('图片已复制到剪贴板');
+    } catch {
+      await navigator.clipboard.writeText(abs);
+      void message.warning('这张图无法写入剪贴板，已改为复制它的路径');
+    }
+  };
+
+  const copyText = async (text: string, ok: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      void message.success(ok);
+    } catch {
+      void message.error('复制失败：剪贴板不可用');
+    }
+  };
+
+  const mediaMenu = (it: MediaItem): MenuProps => {
+    const fileName = it.path.slice(it.path.lastIndexOf('/') + 1);
+    const isImage = it.kind === 'image';
+    return {
+      items: [
+        { key: 'preview', label: it.kind === 'audio' ? '播放' : isImage ? '预览' : '打开' },
+        { type: 'divider' },
+        // Windows 用 explorer /select, → 直接在资源管理器里选中这个文件
+        { key: 'reveal', label: '在资源管理器中显示' },
+        { type: 'divider' },
+        { key: 'copy-image', label: '复制图片', disabled: !isImage },
+        { key: 'copy-path', label: '复制完整路径' },
+        { key: 'copy-name', label: '复制文件名' },
+        { key: 'copy-md', label: '复制为 Markdown 图片链接', disabled: !isImage },
+        { type: 'divider' },
+        { key: 'similar', label: '找相似图' },
+      ],
+      onClick: ({ key, domEvent }) => {
+        domEvent.stopPropagation();
+        switch (key) {
+          case 'preview': {
+            const idx = items.indexOf(it);
+            setLightboxIndex(idx >= 0 ? idx : 0);
+            break;
+          }
+          case 'reveal':
+            void api
+              .post('/api/open', { target: 'explorer', projectId, path: it.path })
+              .catch(() => void message.error('无法打开资源管理器'));
+            break;
+          case 'copy-image':
+            void copyImage(it);
+            break;
+          case 'copy-path':
+            void copyText(absOf(it.path), '路径已复制');
+            break;
+          case 'copy-name':
+            void copyText(fileName, '文件名已复制');
+            break;
+          case 'copy-md':
+            void copyText(`![](${it.path})`, 'Markdown 链接已复制');
+            break;
+          case 'similar':
+            void findSimilar(it);
+            break;
+        }
+      },
+    };
+  };
 
   /** 灯箱「找相似」：基准缺 phash 先补算（走同一回填链），再全库比对距离。 */
   const findSimilar = async (base: MediaItem): Promise<void> => {
@@ -492,78 +589,84 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                     const st = thumbs.states.get(it.path);
                     const flatIndex = items.indexOf(it);
                     return (
-                      <button
+                      <Dropdown
                         key={it.path}
-                        type="button"
-                        onClick={() => setLightboxIndex(flatIndex >= 0 ? flatIndex : 0)}
-                        style={{
-                          cursor: 'pointer',
-                          border: `1px solid var(--tt-border)`,
-                          borderRadius: 8,
-                          padding: 0,
-                          background: 'transparent',
-                          textAlign: 'left',
-                          overflow: 'hidden',
-                          minWidth: 0,
-                        }}
-                        title={`${it.path}（${KIND_LABEL[it.kind]} · ${fmtBytes(it.bytes)}）`}
+                        trigger={['contextMenu']}
+                        menu={mediaMenu(it)}
+                        overlayStyle={{ fontSize: 12 }}
                       >
-                        <div
+                        <button
+                          type="button"
+                          onClick={() => setLightboxIndex(flatIndex >= 0 ? flatIndex : 0)}
                           style={{
-                            width: '100%',
-                            height: geo.cellH,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'rgba(128,128,128,.08)',
+                            cursor: 'pointer',
+                            border: `1px solid var(--tt-border)`,
+                            borderRadius: 8,
+                            padding: 0,
+                            background: 'transparent',
+                            textAlign: 'left',
+                            overflow: 'hidden',
+                            minWidth: 0,
                           }}
+                          title={`${it.path}（${KIND_LABEL[it.kind]} · ${fmtBytes(it.bytes)}）`}
                         >
-                          {/* 图片格：缩略图就绪用缩略图；**只有明确失败**才回退原图。
+                          <div
+                            style={{
+                              width: '100%',
+                              height: geo.cellH,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              background: 'rgba(128,128,128,.08)',
+                            }}
+                          >
+                            {/* 图片格：缩略图就绪用缩略图；**只有明确失败**才回退原图。
                               不能对 "还没生成"（idle/loading）也回退——大目录（上千张）
                               会瞬间变成拉上千张原图，比占位图更糟。 */}
-                          {st?.g !== undefined || st?.status === 'failed' ? (
-                            <img
-                              src={
-                                st?.g !== undefined
-                                  ? thumbUrl(projectId, st.g, it.mtime)
-                                  : rawUrl(projectId, it.path)
-                              }
-                              alt={it.path}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(e) => {
-                                const el = e.currentTarget;
-                                const raw = rawUrl(projectId, it.path);
-                                if (el.getAttribute('data-fallback') !== '1' && el.src !== raw) {
-                                  el.setAttribute('data-fallback', '1');
-                                  el.src = raw;
+                            {st?.g !== undefined || st?.status === 'failed' ? (
+                              <img
+                                src={
+                                  st?.g !== undefined
+                                    ? thumbUrl(projectId, st.g, it.mtime)
+                                    : rawUrl(projectId, it.path)
                                 }
-                              }}
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: view.fit === 'cover' ? 'cover' : 'contain',
-                              }}
-                            />
-                          ) : // 缩略图还没生成：视频/音频本来就是图标，图片显示加载态
-                          it.kind === 'image' ? (
-                            <Spin size="small" />
-                          ) : (
-                            cellIcon(it.kind, geo.cellH)
-                          )}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            padding: '4px 6px',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {it.path.slice(it.path.lastIndexOf('/') + 1)}
-                        </div>
-                      </button>
+                                alt={it.path}
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => {
+                                  const el = e.currentTarget;
+                                  const raw = rawUrl(projectId, it.path);
+                                  if (el.getAttribute('data-fallback') !== '1' && el.src !== raw) {
+                                    el.setAttribute('data-fallback', '1');
+                                    el.src = raw;
+                                  }
+                                }}
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  objectFit: view.fit === 'cover' ? 'cover' : 'contain',
+                                }}
+                              />
+                            ) : // 缩略图还没生成：视频/音频本来就是图标，图片显示加载态
+                            it.kind === 'image' ? (
+                              <Spin size="small" />
+                            ) : (
+                              cellIcon(it.kind, geo.cellH)
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              padding: '4px 6px',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {it.path.slice(it.path.lastIndexOf('/') + 1)}
+                          </div>
+                        </button>
+                      </Dropdown>
                     );
                   })}
                 </div>
