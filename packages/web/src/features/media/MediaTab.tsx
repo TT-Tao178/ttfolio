@@ -19,7 +19,7 @@ import {
   SoundOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
-import { api, thumbUrl } from '@/lib/api';
+import { api, rawUrl, thumbUrl } from '@/lib/api';
 import { fmtBytes } from '@/lib/format';
 import { useAppStore } from '@/app/store';
 import type { MediaItem, ProjectDetail } from '@ttfolio/shared';
@@ -518,12 +518,27 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                             background: 'rgba(128,128,128,.08)',
                           }}
                         >
-                          {st?.g !== undefined ? (
+                          {/* 图片格：缩略图还没生成（或生成失败）时直接回退原图。
+                              此前只认 `st.g`，缩略图 404 就永远停在占位图标——
+                              用户看到的是"素材页全是灰色胶片"，点开也是空白。 */}
+                          {it.kind === 'image' ? (
                             <img
-                              src={thumbUrl(projectId, st.g, it.mtime)}
+                              src={
+                                st?.g !== undefined
+                                  ? thumbUrl(projectId, st.g, it.mtime)
+                                  : rawUrl(projectId, it.path)
+                              }
                               alt={it.path}
                               loading="lazy"
                               decoding="async"
+                              onError={(e) => {
+                                const el = e.currentTarget;
+                                const raw = rawUrl(projectId, it.path);
+                                if (el.getAttribute('data-fallback') !== '1' && el.src !== raw) {
+                                  el.setAttribute('data-fallback', '1');
+                                  el.src = raw;
+                                }
+                              }}
                               style={{
                                 width: '100%',
                                 height: '100%',
