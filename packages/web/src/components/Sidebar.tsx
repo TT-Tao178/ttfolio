@@ -1,5 +1,5 @@
 /** 侧栏（3.2）：内容随域切换，动作走「打开标签/视图」。 */
-import { App as AntdApp, Input, Menu } from 'antd';
+import { App as AntdApp, Form, Input, Menu, Modal } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   AppstoreOutlined,
@@ -121,7 +121,21 @@ export function Sidebar(): React.JSX.Element {
     id: string;
   } | null>(null);
   // 归属集合弹窗：条件渲染 + key=项目 id，每次打开全新挂载（勾选态取打开瞬间快照）
+  const aliasMutation = useMutation({
+    mutationFn: (v: { id: string; alias: string }): Promise<unknown> =>
+      api.patch(`/api/projects/${v.id}`, { alias: v.alias.trim() }),
+    onSuccess: () => {
+      void message.success('别名已更新');
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['project'] });
+      setAliasTarget(null);
+    },
+    onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '保存失败'),
+  });
   const [pickerProject, setPickerProject] = useState<ProjectSummary | null>(null);
+  // 改别名（右键入口）：值在打开瞬间取快照，Modal 每次重建（同 ProjectPage 的 destroyOnClose 理由）
+  const [aliasTarget, setAliasTarget] = useState<ProjectSummary | null>(null);
+  const [aliasDraft, setAliasDraft] = useState('');
   // 集合编辑弹窗（重命名/备注）
   const [editingCol, setEditingCol] = useState<CollectionEditTarget | null>(null);
   // 新建集合弹窗（2026-11-03 手测反馈：「集合」标题 + 号入口，首个集合也要能建）
@@ -270,6 +284,7 @@ export function Sidebar(): React.JSX.Element {
           { key: 'files', label: '打开文件页', icon: <FileTextOutlined /> },
           { key: 'git', label: '查看 Git', icon: <BranchesOutlined />, disabled: !ctxProject.gitIsRepo },
           { type: 'divider' as const },
+          { key: 'alias', label: '改别名…', icon: <EditOutlined /> },
           { key: 'collections', label: '归属集合…', icon: <AppstoreOutlined /> },
           {
             key: 'pin',
@@ -443,6 +458,10 @@ export function Sidebar(): React.JSX.Element {
           break;
         case 'git':
           openProject(p, 'git');
+          break;
+        case 'alias':
+          setAliasDraft(p.alias ?? '');
+          setAliasTarget(p);
           break;
         case 'collections':
           setPickerProject(p);
@@ -989,6 +1008,32 @@ export function Sidebar(): React.JSX.Element {
             />
           </div>
         )}
+      {/* 改别名：只写索引库，不动磁盘；空值 = 清除别名（服务端把 '' 归一为 null） */}
+      <Modal
+        title="改别名（仅写索引库，不动磁盘，L1）"
+        open={aliasTarget !== null}
+        destroyOnClose
+        onCancel={() => setAliasTarget(null)}
+        onOk={() => {
+          if (aliasTarget === null) return;
+          aliasMutation.mutate({ id: aliasTarget.id, alias: aliasDraft });
+        }}
+        confirmLoading={aliasMutation.isPending}
+        okText="保存"
+        cancelText="取消"
+      >
+        <Form layout="vertical">
+          <Form.Item label={`当前磁盘目录名：${aliasTarget?.diskName ?? ''}（保持不变）`}>
+            <Input
+              value={aliasDraft}
+              onChange={(e) => setAliasDraft(e.target.value)}
+              placeholder="输入新别名，留空清除"
+              maxLength={100}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
       {pickerProject !== null && (
         <CollectionPickerModal
           key={pickerProject.id}
