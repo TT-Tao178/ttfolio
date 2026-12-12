@@ -230,6 +230,11 @@ export const collectionMembersSchema = z.object({
   replace: z.boolean().default(false),
 });
 
+/** 集合内拖拽排序：ids 是"期望顺序"的成员 id 列表（可只给一部分，其余保持原序落在末尾） */
+export const collectionMembersReorderSchema = z.object({
+  ids: z.array(z.string()).min(1),
+});
+
 // ---------- 批量操作台 + 标签中枢（FR-13.10 / T-107） ----------
 export const batchActionSchema = z.object({
   projectIds: z.array(z.string()).min(1).max(200),
