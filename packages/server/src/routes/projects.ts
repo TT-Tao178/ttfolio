@@ -13,6 +13,7 @@ import {
   renameDiskSchema,
   collectionCreateSchema,
   collectionMembersSchema,
+  collectionMembersReorderSchema,
   collectionReorderSchema,
   batchActionSchema,
   tagPatchSchema,
@@ -40,6 +41,7 @@ import {
   setCollectionMembers,
   addCollectionMember,
   removeCollectionMember,
+  setMemberOrder,
   type CollectionPatch,
 } from '../db/repo/collectionsRepo.js';
 import {
@@ -680,6 +682,24 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const { id, projectId } = req.params as { id: string; projectId: string };
     removeCollectionMember(ctx.db(), id, projectId);
     return ok(listCollections(ctx.db()).find((c) => c.id === id) ?? null);
+  });
+
+  // 集合内拖拽排序（0.7.7）：按传入 id 顺序重写 sort_order。
+  // 只接受"当前集合的成员"，避免越权改别的集合；缺省的成员保持原有相对顺序（落到末尾）。
+  app.post('/api/collections/:id/members/reorder', async (req) => {
+    const { id } = req.params as { id: string };
+    const parsed = collectionMembersReorderSchema.safeParse(req.body);
+    if (!parsed.success) return fail('BAD_REQUEST', '参数不合法');
+    const db = ctx.db();
+    const col = getCollectionKind(db, id);
+    if (col === undefined) return fail('NOT_FOUND', '集合不存在', 404);
+    if (col.kind === 'rule') return fail('BAD_REQUEST', '规则集合的成员顺序由规则决定，不能手动排序');
+    // 只取"当前确为成员"的 id，且保留未在请求里出现的成员（按原序追加在末尾）
+    const current = listCollections(db).find((c) => c.id === id)?.projectIds ?? [];
+    const wanted = parsed.data.ids.filter((pid) => current.includes(pid));
+    const rest = current.filter((pid) => !wanted.includes(pid));
+    setMemberOrder(db, id, [...wanted, ...rest]);
+    return ok(listCollections(db).find((c) => c.id === id) ?? null);
   });
 
   // ---- 标签 ----
