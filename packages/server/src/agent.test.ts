@@ -106,8 +106,14 @@ beforeAll(() => {
 afterAll(async () => {
   await app.close();
   ctx.store.close();
-  // Windows 上 git 子进程的句柄释放有延迟，直接删会撞 EBUSY；重试几次即可
-  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+  // 清理是尽力而为：Windows 上 git 子进程句柄释放有延迟，撞 EBUSY 时
+  // 本机还有 safe-delete 垫片会直接抛出（不受 maxRetries 控制）。
+  // 临时目录留在 %TEMP% 无副作用，但让清理失败把整个测试文件判红是错的。
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+  } catch {
+    /* 忽略：临时目录由系统回收 */
+  }
 });
 
 describe('GET /api/agent/manifest（发现清单）', () => {
