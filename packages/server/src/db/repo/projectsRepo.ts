@@ -388,6 +388,20 @@ export function needsReanalyze(
   return now - t > maxAgeMs;
 }
 
+/**
+ * 项目能力标记（分析/浏览的副产物）。
+ *
+ * 这两条 UPDATE 原先直接写在 routes 里，违反「SQL 全部收敛到 repo/」：
+ * 路由层不认识表结构，改列名时要靠 grep 才找得到。
+ */
+export function setHasArch(db: Database.Database, id: string, hasArch: boolean): void {
+  run(db, 'UPDATE projects SET has_arch = ? WHERE id = ?', [hasArch ? 1 : 0, id]);
+}
+
+export function setGitIsRepo(db: Database.Database, id: string, isRepo: boolean): void {
+  run(db, 'UPDATE projects SET git_is_repo = ? WHERE id = ?', [isRepo ? 1 : 0, id]);
+}
+
 export function softDeleteProject(db: Database.Database, id: string): void {
   const now3 = new Date().toISOString();
   // 行为反转（用户 2026-11-03 拍板）：移除登记即清组织归属——集合/标签成员行随软删
