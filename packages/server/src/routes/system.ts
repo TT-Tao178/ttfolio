@@ -2,7 +2,15 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppContext } from '../context.js';
 import { ok, fail } from './helpers.js';
-import { getSetting, setSetting, getAllSettings, logActivity, listActivity } from '../db/repo/metaRepo.js';
+import {
+  getSetting,
+  setSetting,
+  deleteSetting,
+  getAllSettings,
+  logActivity,
+  listActivity,
+} from '../db/repo/metaRepo.js';
+import { clearLibraryTables, ensureDefaultSession } from '../db/repo/maintenanceRepo.js';
 import {
   listIgnoreRules,
   createIgnoreRule,
@@ -448,8 +456,7 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
     const db = ctx.db();
     let removed = 0;
     for (const k of EXPORT_SETTING_KEYS) {
-      const r = db.prepare('DELETE FROM settings WHERE key = ?').run(k);
-      removed += r.changes;
+      if (deleteSetting(db, k)) removed += 1;
     }
     logActivity(ctx.db(), {
       kind: 'settings.reset',
@@ -909,30 +916,8 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
     }
     const db = ctx.db();
     const tx = db.transaction(() => {
-      for (const t of [
-        'projects',
-        'language_stats',
-        'analysis_runs',
-        'collections',
-        'collection_members',
-        'tags',
-        'project_tags',
-        'doc_roots',
-        'project_paths',
-        'archives',
-        'todos',
-        'editor_drafts',
-        'sessions',
-        'session_tabs',
-        'recent_files',
-        'content_fts',
-        'content_index_state',
-      ]) {
-        db.prepare(`DELETE FROM ${t}`).run();
-      }
-      db.prepare(
-        `INSERT INTO sessions (id, name, is_active, created_at, updated_at) VALUES ('default', '默认会话', 1, ?, ?)`,
-      ).run(new Date().toISOString(), new Date().toISOString());
+      clearLibraryTables(db);
+      ensureDefaultSession(db, new Date().toISOString());
     });
     tx();
     logActivity(db, { kind: 'library.reset', level: 'L3', detail: { note: '仅清空索引数据，项目文件未动' } });
