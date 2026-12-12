@@ -597,6 +597,20 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                       >
                         <button
                           type="button"
+                          onKeyDown={(e) => {
+                            // 键盘可达（键盘用户没有右键）：Shift+F10 与菜单键都当"在此处右键"
+                            if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                              e.preventDefault();
+                              const r = e.currentTarget.getBoundingClientRect();
+                              e.currentTarget.dispatchEvent(
+                                new MouseEvent('contextmenu', {
+                                  bubbles: true,
+                                  clientX: r.left + 24,
+                                  clientY: r.top + 24,
+                                }),
+                              );
+                            }
+                          }}
                           onClick={() => setLightboxIndex(flatIndex >= 0 ? flatIndex : 0)}
                           style={{
                             cursor: 'pointer',
@@ -607,6 +621,7 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                             textAlign: 'left',
                             overflow: 'hidden',
                             minWidth: 0,
+                            position: 'relative',
                           }}
                           title={`${it.path}（${KIND_LABEL[it.kind]} · ${fmtBytes(it.bytes)}）`}
                         >
@@ -654,6 +669,32 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
                               cellIcon(it.kind, geo.cellH)
                             )}
                           </div>
+                          {/* 相似筛选时把距离写在卡上：只靠顶栏横幅，看不出"这张差多少" */}
+                          {similar !== null && similar.dist.get(it.path) !== undefined && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: 6,
+                                right: 6,
+                                zIndex: 1,
+                                padding: '0 6px',
+                                borderRadius: 10,
+                                fontSize: 11,
+                                lineHeight: '18px',
+                                color: '#fff',
+                                pointerEvents: 'none',
+                                background:
+                                  similar.baseName === it.path.slice(it.path.lastIndexOf('/') + 1)
+                                    ? 'var(--tt-accent, #1668dc)'
+                                    : 'rgba(0,0,0,.62)',
+                              }}
+                              title={`与基准图距离 ${similar.dist.get(it.path)}（≤10 判相似）`}
+                            >
+                              {similar.baseName === it.path.slice(it.path.lastIndexOf('/') + 1)
+                                ? '基准'
+                                : `d=${similar.dist.get(it.path)}`}
+                            </span>
+                          )}
                           <div
                             style={{
                               fontSize: 12,
