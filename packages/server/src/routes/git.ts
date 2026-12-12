@@ -21,7 +21,7 @@ import {
   identity,
 } from '../core/git.js';
 import { runCommand } from '../core/exec.js';
-import { getProjectRow, listProjects } from '../db/repo/projectsRepo.js';
+import { getProjectRow, listProjects, setGitIsRepo } from '../db/repo/projectsRepo.js';
 import { logActivity } from '../db/repo/metaRepo.js';
 import { currentActor } from '../core/actor.js';
 import { invalidateGitMarks } from '../core/gitfs.js';
@@ -42,10 +42,7 @@ export const gitRoutes: FastifyPluginAsync = async (app) => {
     try {
       const dir = projectDir(projectId);
       const st = await status(dir);
-      ctx
-        .db()
-        .prepare('UPDATE projects SET git_is_repo = ? WHERE id = ?')
-        .run(st.isRepo ? 1 : 0, projectId);
+      setGitIsRepo(ctx.db(), projectId, st.isRepo);
       return ok(st);
     } catch (err) {
       return fail(...toApiErrorTuple(err));
