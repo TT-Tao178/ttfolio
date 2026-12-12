@@ -19,6 +19,11 @@ export function setSetting(db: Database.Database, key: string, value: string): v
   );
 }
 
+/** 删除单个设置键（读取侧回落默认值）：返回是否真的删掉了一行 */
+export function deleteSetting(db: Database.Database, key: string): boolean {
+  return run(db, 'DELETE FROM settings WHERE key = ?', [key]).changes > 0;
+}
+
 export function getAllSettings(db: Database.Database): Record<string, string> {
   const rows = getAll<{ key: string; value: string | null }>(db, 'SELECT key, value FROM settings');
   const out: Record<string, string> = {};
