@@ -184,6 +184,11 @@ export function listProjects(db: Database.Database, filters: ListFilters): Proje
   if (filters.hasDocs !== undefined) {
     where.push('has_docs = ?');
     params.push(filters.hasDocs ? 1 : 0);
+    // 「缺文档」只针对**有代码的项目**：素材库（图片目录等，primary_language 为空）
+    // 本就没有文档可言；未分析的项目也不该被判"缺文档"（analyzed_at 为空）。
+    if (filters.hasDocs === false) {
+      where.push('primary_language IS NOT NULL AND analyzed_at IS NOT NULL');
+    }
   }
   if (filters.hasArch !== undefined) {
     where.push('has_arch = ?');
