@@ -15,6 +15,7 @@ const {
   BrowserWindow,
   Menu,
   Tray,
+  clipboard,
   desktopCapturer,
   dialog,
   ipcMain,
@@ -853,6 +854,29 @@ function shellPathOf(id) {
   }
   return process.env['ComSpec'] || 'cmd.exe';
 }
+
+/**
+ * 复制图片到系统剪贴板（0.7.9）：渲染层的 Web Clipboard API 对"图片"支持不稳定
+ * （Chromium 里常见 NotAllowedError），桌面版必须走主进程 clipboard。
+ * 只接受绝对路径 + 图片扩展名 + 常规文件（与 tt:thumb-decode 同款入参校验），
+ * 不提供"任意路径读文件"的通道。返回 true/false，异常一律 false。
+ */
+ipcMain.handle('tt:copy-image', async (_event, absPath) => {
+  try {
+    if (typeof absPath !== 'string' || absPath.includes('\u0000') || !path.isAbsolute(absPath)) {
+      return false;
+    }
+    if (!THUMB_IMAGE_EXT.has(path.extname(absPath).toLowerCase())) return false;
+    const st = fs.statSync(absPath);
+    if (!st.isFile() || st.size === 0 || st.size > 80 * 1024 * 1024) return false;
+    const img = nativeImage.createFromPath(absPath);
+    if (img.isEmpty()) return false;
+    clipboard.writeImage(img);
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 ipcMain.handle('tt:term-shells', async () => ({
   available: nodePty !== null,
