@@ -18,7 +18,30 @@ import {
   tagPatchSchema,
   tagMergeSchema,
 } from '@ttfolio/shared';
-import { renameTag, setTagColor, mergeTag, deleteTag } from '../db/repo/tagsRepo.js';
+import {
+  renameTag,
+  setTagColor,
+  mergeTag,
+  deleteTag,
+  listTagsWithCount,
+  findTagByName,
+  findTagById,
+  createTag,
+  attachTag,
+  detachTag,
+} from '../db/repo/tagsRepo.js';
+import {
+  insertCollection,
+  patchCollection,
+  deleteCollection,
+  getCollectionKind,
+  getCollectionId,
+  reorderCollections,
+  setCollectionMembers,
+  addCollectionMember,
+  removeCollectionMember,
+  type CollectionPatch,
+} from '../db/repo/collectionsRepo.js';
 import {
   listProjects,
   getProjectRow,
@@ -562,18 +585,15 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const id = ulid();
     const now = new Date().toISOString();
     const rulesJson = kind === 'rule' ? JSON.stringify(parsed.data.rules ?? { conditions: [] }) : null;
-    db.prepare(
-      'INSERT INTO collections (id, name, note, parent_id, kind, rules_json, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
-    ).run(
+    insertCollection(db, {
       id,
-      parsed.data.name,
-      parsed.data.note ?? null,
-      parsed.data.parentId ?? null,
+      name: parsed.data.name,
+      note: parsed.data.note ?? null,
+      parentId: parsed.data.parentId ?? null,
       kind,
       rulesJson,
       now,
-      now,
-    );
+    });
     return ok(listCollections(db).find((c) => c.id === id) ?? null);
   });
 
@@ -604,38 +624,22 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
       const parentErr = validateParentAssignment(db, id, parsed.data.parentId ?? null);
       if (parentErr !== null) return fail('BAD_REQUEST', parentErr);
     }
-    const sets: string[] = [];
-    const vals: unknown[] = [];
-    if (parsed.data.name !== undefined) {
-      sets.push('name = ?');
-      vals.push(parsed.data.name);
-    }
-    if (parsed.data.note !== undefined) {
-      sets.push('note = ?');
-      vals.push(parsed.data.note);
-    }
-    if (parsed.data.parentId !== undefined) {
-      sets.push('parent_id = ?');
-      vals.push(parsed.data.parentId ?? null);
-    }
-    if (parsed.data.kind !== undefined) {
-      sets.push('kind = ?');
-      vals.push(nextKind);
-    }
+    const patch: CollectionPatch = {};
+    if (parsed.data.name !== undefined) patch.name = parsed.data.name;
+    if (parsed.data.note !== undefined) patch.note = parsed.data.note;
+    if (parsed.data.parentId !== undefined) patch.parentId = parsed.data.parentId ?? null;
+    if (parsed.data.kind !== undefined) patch.kind = nextKind;
     if (parsed.data.rules !== undefined || parsed.data.kind !== undefined) {
-      sets.push('rules_json = ?');
-      vals.push(nextKind === 'rule' ? JSON.stringify(nextRules ?? { conditions: [] }) : null);
+      patch.rulesJson = nextKind === 'rule' ? JSON.stringify(nextRules ?? { conditions: [] }) : null;
     }
-    if (sets.length === 0) return ok(cur);
-    sets.push('updated_at = ?');
-    vals.push(new Date().toISOString(), id);
-    db.prepare(`UPDATE collections SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+    if (Object.keys(patch).length === 0) return ok(cur);
+    patchCollection(db, id, patch, new Date().toISOString());
     return ok(listCollections(db).find((c) => c.id === id) ?? null);
   });
 
   app.delete('/api/collections/:id', async (req) => {
     const { id } = req.params as { id: string };
-    ctx.db().prepare('DELETE FROM collections WHERE id = ?').run(id);
+    deleteCollection(ctx.db(), id);
     return ok({ deleted: true });
   });
 
@@ -647,12 +651,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const ids = parsed.data.ids;
     const known = new Set(listCollections(db).map((c) => c.id));
     if (ids.some((id) => !known.has(id))) return fail('NOT_FOUND', '包含不存在的集合', 404);
-    const tx = db.transaction(() => {
-      const upd = db.prepare('UPDATE collections SET sort_order = ?, updated_at = ? WHERE id = ?');
-      const now = new Date().toISOString();
-      ids.forEach((id, i) => upd.run(i, now, id));
-    });
-    tx();
+    reorderCollections(db, ids, new Date().toISOString());
     return ok(listCollections(db));
   });
 
@@ -661,9 +660,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const parsed = collectionMembersSchema.safeParse(req.body);
     if (!parsed.success) return fail('BAD_REQUEST', '参数不合法');
     const db = ctx.db();
-    const col = db
-      .prepare<[string], { id: string; kind: string }>('SELECT id, kind FROM collections WHERE id = ?')
-      .get(id);
+    const col = getCollectionKind(db, id);
     if (col === undefined) return fail('NOT_FOUND', '集合不存在', 404);
     // FR-16.2：规则集合成员由规则决定，不接受手动添加
     if (col.kind === 'rule') return fail('BAD_REQUEST', '规则集合的成员由规则决定，不能手动添加');
@@ -673,16 +670,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     if (invalid.length > 0) {
       return fail('BAD_REQUEST', `以下项目不存在或已移除登记：${invalid.join('、')}`);
     }
-    const tx = db.transaction(() => {
-      if (parsed.data.replace) {
-        db.prepare('DELETE FROM collection_members WHERE collection_id = ?').run(id);
-      }
-      const ins = db.prepare(
-        'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, 0)',
-      );
-      for (const pid of parsed.data.projectIds) ins.run(id, pid);
-    });
-    tx();
+    setCollectionMembers(db, id, parsed.data.projectIds, parsed.data.replace === true);
     return ok(listCollections(db).find((c) => c.id === id) ?? null);
   });
 
@@ -690,10 +678,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
   // 打开弹窗时的快照减自己）实现移除，两个窗口同时编辑同一集合时后保存者会覆盖先保存者的修改
   app.delete('/api/collections/:id/members/:projectId', async (req) => {
     const { id, projectId } = req.params as { id: string; projectId: string };
-    ctx
-      .db()
-      .prepare('DELETE FROM collection_members WHERE collection_id = ? AND project_id = ?')
-      .run(id, projectId);
+    removeCollectionMember(ctx.db(), id, projectId);
     return ok(listCollections(ctx.db()).find((c) => c.id === id) ?? null);
   });
 
@@ -701,16 +686,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
   app.get('/api/tags', async () => {
     const db = ctx.db();
     // 附带项目计数（第 36 轮 A2）：侧栏标签入口要显示「名称（n）」，与集合条目口径一致
-    return ok(
-      db
-        .prepare<[], { id: string; name: string; color: string | null; projectCount: number }>(
-          `SELECT t.id, t.name, t.color, COUNT(pt.project_id) AS projectCount
-           FROM tags t LEFT JOIN project_tags pt ON pt.tag_id = t.id
-             AND pt.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
-           GROUP BY t.id ORDER BY t.name`,
-        )
-        .all(),
-    );
+    return ok(listTagsWithCount(db));
   });
 
   app.post('/api/projects/:id/tags', async (req) => {
@@ -719,24 +695,20 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     if (b.name === undefined || b.name.trim() === '') return fail('INVALID_NAME', '标签名不能为空');
     const db = ctx.db();
     const name = b.name.trim();
-    let tag = db
-      .prepare<[string], { id: string; name: string; color: string | null }>(
-        'SELECT * FROM tags WHERE name = ?',
-      )
-      .get(name);
+    let tag = findTagByName(db, name);
     if (tag === undefined) {
       const tid = ulid();
-      db.prepare('INSERT INTO tags (id, name) VALUES (?, ?)').run(tid, name);
-      tag = { id: tid, name, color: null };
+      createTag(db, tid, name);
+      tag = { id: tid, name, color: null, projectCount: 0 };
     }
-    db.prepare('INSERT OR IGNORE INTO project_tags (project_id, tag_id) VALUES (?, ?)').run(id, tag.id);
+    attachTag(db, id, tag.id);
     ctx.sse.publish('project.updated', { projectId: id });
     return ok(tag);
   });
 
   app.delete('/api/projects/:id/tags/:tagId', async (req) => {
     const { id, tagId } = req.params as { id: string; tagId: string };
-    ctx.db().prepare('DELETE FROM project_tags WHERE project_id = ? AND tag_id = ?').run(id, tagId);
+    detachTag(ctx.db(), id, tagId);
     ctx.sse.publish('project.updated', { projectId: id });
     return ok({ deleted: true });
   });
@@ -763,33 +735,24 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         if (action === 'archive' || action === 'unarchive') {
           patchProject(db, pid, { status: action === 'archive' ? 'archived' : 'active' });
         } else if (action === 'tag') {
-          const tag = db
-            .prepare<[string], { id: string }>('SELECT id FROM tags WHERE id = ?')
-            .get(parsed.data.tagId ?? '');
-          if (tag === undefined) {
+          const tagId = parsed.data.tagId ?? '';
+          if (findTagById(db, tagId) === undefined) {
             failed.push(pid);
             continue;
           }
-          db.prepare('INSERT OR IGNORE INTO project_tags (project_id, tag_id) VALUES (?, ?)').run(
-            pid,
-            tag.id,
-          );
+          attachTag(db, pid, tagId);
         } else if (action === 'collection') {
           // 与 members 接口同口径（2026-11-03）：不把已移除登记的项目插进集合
           if (getProjectRow(db, pid) === undefined) {
             failed.push(pid);
             continue;
           }
-          const col = db
-            .prepare<[string], { id: string }>('SELECT id FROM collections WHERE id = ?')
-            .get(parsed.data.collectionId ?? '');
-          if (col === undefined) {
+          const colId = parsed.data.collectionId ?? '';
+          if (getCollectionId(db, colId) === undefined) {
             failed.push(pid);
             continue;
           }
-          db.prepare(
-            'INSERT OR IGNORE INTO collection_members (collection_id, project_id, sort_order) VALUES (?, ?, 0)',
-          ).run(col.id, pid);
+          addCollectionMember(db, colId, pid);
         } else {
           // unregister：与单项目同语义——软删 + 缩略图清理，绝不删磁盘文件（FR-2.5）
           softDeleteProject(db, pid);
