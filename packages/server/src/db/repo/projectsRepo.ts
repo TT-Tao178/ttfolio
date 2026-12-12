@@ -560,7 +560,8 @@ export function listCollections(db: Database.Database): CollectionMeta[] {
         db,
         `SELECT cm.project_id FROM collection_members cm
          JOIN projects p ON p.id = cm.project_id
-         WHERE cm.collection_id = ? AND p.deleted_at IS NULL`,
+         WHERE cm.collection_id = ? AND p.deleted_at IS NULL
+         ORDER BY cm.sort_order, cm.rowid`,
         [r.id],
       );
       const c = getOne<{ c: number }>(
