@@ -9,10 +9,13 @@ import type Database from 'better-sqlite3';
 import { run } from '../sql.js';
 
 /**
- * 清库白名单：只清"索引与派生数据"，不碰用户资产（项目登记行由 caller 决定，
- * 这里不含 projects / settings / project_tags 之外的业务主表）。
+ * 清库白名单：`/api/library/reset` 的语义是"清空索引库"——项目登记行也在其中，
+ * 但**磁盘上的项目文件一律不动**（FR-2.5）。settings 不在名单里：那是用户的
+ * 偏好配置，清库不该顺带抹掉。
  */
-export const CLEARABLE_TABLES = [
+export const LIBRARY_RESET_TABLES = [
+  'projects',
+  'language_stats',
   'analysis_runs',
   'collections',
   'collection_members',
@@ -31,8 +34,8 @@ export const CLEARABLE_TABLES = [
 ] as const;
 
 /** 清空白名单内的全部表（调用方负责事务与善后，如重建默认会话） */
-export function clearIndexTables(db: Database.Database): void {
-  for (const t of CLEARABLE_TABLES) run(db, `DELETE FROM ${t}`);
+export function clearLibraryTables(db: Database.Database): void {
+  for (const t of LIBRARY_RESET_TABLES) run(db, `DELETE FROM ${t}`);
 }
 
 /** 重建默认会话（清库后必须有一条可用会话，否则界面打开即空） */
