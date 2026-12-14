@@ -331,17 +331,21 @@ async function main(): Promise<void> {
     /* 首次启动无项目 */
   }
 
-  // ---- Watcher（默认关闭——0013 迁移翻转存量，本判定按显式 '1' 才启用；设置里手动开启） ----
+  // ---- Watcher（全局默认关；项目 watch_mode=on 可单独开，0.8.2） ----
+  // 只对"实际启用"的项目建监听：全局关 + 个别项目 on 时，只监听那几个。
   const watchEnabled = getSetting(db, 'watch_enabled') === '1';
-  if (watchEnabled) {
-    const rows = getAll<{ id: string; dir_path: string }>(
-      db,
-      'SELECT id, dir_path FROM projects WHERE deleted_at IS NULL',
-    );
+  const watchRows = getAll<{ id: string; dir_path: string; watch_mode: string | null }>(
+    db,
+    'SELECT id, dir_path, watch_mode FROM projects WHERE deleted_at IS NULL',
+  );
+  const watchTargets = watchRows.filter(
+    (r) => r.watch_mode === 'on' || (r.watch_mode !== 'off' && watchEnabled),
+  );
+  if (watchTargets.length > 0) {
     const rules = listIgnoreRules(db);
     const matcher = compileIgnore(rules);
     const stability = Number(getSetting(db, 'watch_stability_ms') ?? '300');
-    for (const r of rows) {
+    for (const r of watchTargets) {
       try {
         watcher.watch(r.id, r.dir_path, matcher, stability);
       } catch (err) {
