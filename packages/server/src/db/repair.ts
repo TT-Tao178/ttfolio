@@ -45,6 +45,8 @@ const EXPECTED_COLUMNS: ExpectedColumn[] = [
     column: 'rules_json',
     sql: 'ALTER TABLE collections ADD COLUMN rules_json TEXT',
   },
+  // projects.watch_mode（0021 文件监听三态）：同一类风险——迁移文件比库版本"晚出生"就永不执行
+  { table: 'projects', column: 'watch_mode', sql: 'ALTER TABLE projects ADD COLUMN watch_mode TEXT' },
 ];
 
 function tableExists(db: Database.Database, table: string): boolean {
