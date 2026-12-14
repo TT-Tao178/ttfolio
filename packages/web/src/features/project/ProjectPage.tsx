@@ -12,6 +12,7 @@ import {
   Tabs,
   Tag,
   App,
+  Tooltip,
 } from 'antd';
 import {
   ReloadOutlined,
@@ -22,6 +23,7 @@ import {
   FileTextOutlined,
   FolderOpenOutlined,
   DeleteOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -231,7 +233,15 @@ export function ProjectPage({
                     }
                   />
                 )}
-                <Descriptions title="项目属性" column={2} size="small" bordered>
+                <Descriptions
+                  title="项目属性"
+                  column={1}
+                  size="small"
+                  bordered
+                  // 中栏宽度随窗口浮动（约 500px 起），两列会把标签列压到几十像素、中文竖排。
+                  // 单列 + 固定标签宽，任何宽度下都可读。
+                  labelStyle={{ whiteSpace: 'nowrap', width: 96 }}
+                >
                   <Descriptions.Item label="别名">{p.alias ?? '—'}</Descriptions.Item>
                   <Descriptions.Item label="磁盘目录名">{p.diskName}</Descriptions.Item>
                   <Descriptions.Item label="类型">
@@ -253,11 +263,13 @@ export function ProjectPage({
                       ]}
                       data-testid="repo-mode"
                     />
-                    <div style={{ marginTop: 4, fontSize: 12, opacity: 0.65 }}>
-                      当前{p.agentRepoEnabled ? '开启' : '关闭'}（全局默认：
-                      {p.globalRepoMode === 'on' ? '开' : '关'}）。开启后变更自动按会话沉淀，
-                      只记路径与时间；关闭时页签隐藏、历史保留
-                    </div>
+                    <span style={{ marginLeft: 8, fontSize: 12, opacity: 0.65 }}>
+                      当前{p.agentRepoEnabled ? '开启' : '关闭'} · 全局默认
+                      {p.globalRepoMode === 'on' ? '开' : '关'}
+                    </span>
+                    <Tooltip title="开启后变更自动按会话沉淀，只记路径与时间；关闭时页签隐藏，历史保留">
+                      <InfoCircleOutlined style={{ marginLeft: 6, opacity: 0.45 }} />
+                    </Tooltip>
                   </Descriptions.Item>
                   <Descriptions.Item label="文件监听" data-testid="watch-toggle-cell">
                     <Segmented
@@ -271,11 +283,13 @@ export function ProjectPage({
                       ]}
                       data-testid="watch-mode"
                     />
-                    <div style={{ marginTop: 4, fontSize: 12, opacity: 0.65 }}>
-                      当前{p.watchEnabled ? '开启' : '关闭'}（全局默认：
-                      {p.globalWatchEnabled ? '开' : '关'}）。只影响「动态」页是否记录文件改动，
-                      与上面的资源仓库互不相干；改完即时生效，不必重启
-                    </div>
+                    <span style={{ marginLeft: 8, fontSize: 12, opacity: 0.65 }}>
+                      当前{p.watchEnabled ? '开启' : '关闭'} · 全局默认
+                      {p.globalWatchEnabled ? '开' : '关'}
+                    </span>
+                    <Tooltip title="只影响「动态」页是否记录文件改动；改完即时生效，不必重启">
+                      <InfoCircleOutlined style={{ marginLeft: 6, opacity: 0.45 }} />
+                    </Tooltip>
                   </Descriptions.Item>
                 </Descriptions>
                 <div style={{ marginTop: 16 }}>
