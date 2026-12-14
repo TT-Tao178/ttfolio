@@ -320,24 +320,6 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             options={actorOptions}
             data-testid="agent-live-actor-filter"
           />
-          <Tooltip title="文件监听是全局默认关闭的；这里只控制本项目（跟随全局 / 强制开 / 强制关）">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-              监听
-              <Select
-                size="small"
-                style={{ width: 104 }}
-                value={watchMode}
-                onChange={(v) => setWatch.mutate(v as 'follow' | 'on' | 'off')}
-                loading={setWatch.isPending}
-                data-testid="agent-live-watch-mode"
-                options={[
-                  { value: 'follow', label: '跟随全局' },
-                  { value: 'on', label: '本项目开' },
-                  { value: 'off', label: '本项目关' },
-                ]}
-              />
-            </span>
-          </Tooltip>
           <span style={{ flex: 1 }} />
           <Tooltip title="跟随最新：自动滚动到最新变更并打开对应文件（点条目即钉住）">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
@@ -356,16 +338,13 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             type="warning"
             showIcon
             style={{ margin: '8px 10px 0' }}
+            // 一行讲清"为什么空 + 去哪改"，展开成长段说明会把动态页挤乱
             message={
               watchMode === 'off'
-                ? '本项目的文件监听被单独关闭了，所以这里不会记录任何改动'
-                : '文件监听当前关闭，所以这里不会记录任何改动'
+                ? '本项目已单独关闭文件监听，这里不会记录任何改动'
+                : '文件监听默认关闭，所以这里不会记录任何改动'
             }
-            description={
-              watchMode === 'follow'
-                ? '全局默认是关闭的（性能优先）。你可以在本项目单独开启，不必把所有项目都打开；开启后从现在开始记录，之前的改动不会补记。'
-                : '把本项目改回「开启」或「跟随全局」后才会开始记录；之前的改动不会补记（可用 Git 页签看差异）。'
-            }
+            description="可在「概览 → 项目属性 → 文件监听」调整；开启后从现在开始记录，之前的改动需用 Git 页签看差异。"
             action={
               <Button
                 size="small"
