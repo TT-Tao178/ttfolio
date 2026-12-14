@@ -259,6 +259,24 @@ export function ProjectPage({
                       只记路径与时间；关闭时页签隐藏、历史保留
                     </div>
                   </Descriptions.Item>
+                  <Descriptions.Item label="文件监听" data-testid="watch-toggle-cell">
+                    <Segmented
+                      size="small"
+                      value={p.watchMode}
+                      onChange={(v) => patch.mutate({ watchMode: v })}
+                      options={[
+                        { label: '跟随全局', value: 'follow' },
+                        { label: '强制开', value: 'on' },
+                        { label: '强制关', value: 'off' },
+                      ]}
+                      data-testid="watch-mode"
+                    />
+                    <div style={{ marginTop: 4, fontSize: 12, opacity: 0.65 }}>
+                      当前{p.watchEnabled ? '开启' : '关闭'}（全局默认：
+                      {p.globalWatchEnabled ? '开' : '关'}）。只影响「动态」页是否记录文件改动，
+                      与上面的资源仓库互不相干；改完即时生效，不必重启
+                    </div>
+                  </Descriptions.Item>
                 </Descriptions>
                 <div style={{ marginTop: 16 }}>
                   <strong>语言占比</strong>
