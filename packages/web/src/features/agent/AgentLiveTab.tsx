@@ -1,7 +1,7 @@
 /** 动态页签（FR-13.2 v2 / T-111）：变更流水落库可回读；左栏按 burst 分组 + 来源徽标，
  *  右栏跟随最新 / 当前内容 / 与基线差异（基线 = 手动「设基线」时的 git HEAD）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Empty, Segmented, Select, Switch, Tag, Tooltip } from 'antd';
 import {
   DeleteOutlined,
@@ -13,7 +13,7 @@ import {
 } from '@ant-design/icons';
 import { EditorState, Compartment } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { api } from '@/lib/api';
+import { api, ApiClientError } from '@/lib/api';
 import type { FileContent, GitDiff, GitLogEntry, ProjectDetail } from '@ttfolio/shared';
 import { useAppStore } from '@/app/store';
 import { cmTheme, cmHighlight } from '@/theme/codemirror';
@@ -94,12 +94,38 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
   const dark = useSettingsDark();
   const { message } = App.useApp();
   // 动态页的全部数据来自文件监听：监听关着时这里必然空，必须告诉用户「为什么空」并给一键开启
-  const { settings, setSetting } = useSettings();
+  const { settings } = useSettings();
   const { data: p } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => api.get<ProjectDetail>(`/api/projects/${projectId}`),
   });
   const isRepo = p?.gitIsRepo === true;
+  // 监听有效状态：项目三态 × 全局（后端算好返回，前端不重复推导）
+  const watchOn = p?.watchEnabled ?? settings.watchEnabled;
+  const watchMode = p?.watchMode ?? 'follow';
+  const setWatch = useMutation({
+    // 乐观锁 rev 可能已过期（分析/其它窗口都会推进 rev）→ 409 时取最新 rev 重试一次，
+    // 否则用户会遇到"点了没反应"（实测：注册后紧接分析，rev 从 1 变 2）
+    mutationFn: async (mode: 'follow' | 'on' | 'off'): Promise<unknown> => {
+      try {
+        return await api.patch(`/api/projects/${projectId}`, { rev: p?.rev, watchMode: mode });
+      } catch (e) {
+        if (e instanceof ApiClientError && e.code === 'REV_CONFLICT') {
+          const fresh = await api.get<ProjectDetail>(`/api/projects/${projectId}`);
+          return await api.patch(`/api/projects/${projectId}`, {
+            rev: fresh.rev,
+            watchMode: mode,
+          });
+        }
+        throw e;
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (e) => void message.error(e instanceof Error ? e.message : '切换监听失败'),
+  });
 
   const events = useLiveEvents(projectId);
   // FR-16.3 / T-134：actor 筛选（多 agent 分账旁观）
@@ -294,6 +320,24 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             options={actorOptions}
             data-testid="agent-live-actor-filter"
           />
+          <Tooltip title="文件监听是全局默认关闭的；这里只控制本项目（跟随全局 / 强制开 / 强制关）">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+              监听
+              <Select
+                size="small"
+                style={{ width: 104 }}
+                value={watchMode}
+                onChange={(v) => setWatch.mutate(v as 'follow' | 'on' | 'off')}
+                loading={setWatch.isPending}
+                data-testid="agent-live-watch-mode"
+                options={[
+                  { value: 'follow', label: '跟随全局' },
+                  { value: 'on', label: '本项目开' },
+                  { value: 'off', label: '本项目关' },
+                ]}
+              />
+            </span>
+          </Tooltip>
           <span style={{ flex: 1 }} />
           <Tooltip title="跟随最新：自动滚动到最新变更并打开对应文件（点条目即钉住）">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
@@ -307,21 +351,30 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             </span>
           </Tooltip>
         </div>
-        {settings.watchEnabled !== true && (
+        {watchOn !== true && (
           <Alert
             type="warning"
             showIcon
             style={{ margin: '8px 10px 0' }}
-            message="文件监听已关闭，所以这里不会记录任何改动"
-            description="ttFolio 靠文件监听感知外部编辑器、终端和 agent 的改动。开启后从现在开始记录；开启之前的改动不会补记（可用 Git 页签看已提交的差异）。"
+            message={
+              watchMode === 'off'
+                ? '本项目的文件监听被单独关闭了，所以这里不会记录任何改动'
+                : '文件监听当前关闭，所以这里不会记录任何改动'
+            }
+            description={
+              watchMode === 'follow'
+                ? '全局默认是关闭的（性能优先）。你可以在本项目单独开启，不必把所有项目都打开；开启后从现在开始记录，之前的改动不会补记。'
+                : '把本项目改回「开启」或「跟随全局」后才会开始记录；之前的改动不会补记（可用 Git 页签看差异）。'
+            }
             action={
               <Button
                 size="small"
                 type="primary"
                 data-testid="agent-live-enable-watch"
-                onClick={() => setSetting('watchEnabled', true)}
+                loading={setWatch.isPending}
+                onClick={() => setWatch.mutate('on')}
               >
-                开启监听
+                本项目开启
               </Button>
             }
           />
@@ -332,9 +385,9 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  settings.watchEnabled === true
+                  watchOn === true
                     ? '暂无变更：外部编辑器/终端改文件、或在 ttFolio 里新建改名删除后，都会记录在这里'
-                    : '暂无变更：文件监听当前是关闭的，开启后才会开始记录'
+                    : '暂无变更：本项目的文件监听是关闭的，开启后才会开始记录'
                 }
               />
             </div>
