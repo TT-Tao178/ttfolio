@@ -93,6 +93,8 @@ export function groupBursts(events: ChangeEventInfo[]): Burst[] {
 export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.Element {
   const dark = useSettingsDark();
   const { message } = App.useApp();
+  // 动态页的全部数据来自文件监听：监听关着时这里必然空，必须告诉用户「为什么空」并给一键开启
+  const { settings, setSetting } = useSettings();
   const { data: p } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => api.get<ProjectDetail>(`/api/projects/${projectId}`),
@@ -305,12 +307,35 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             </span>
           </Tooltip>
         </div>
+        {settings.watchEnabled !== true && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ margin: '8px 10px 0' }}
+            message="文件监听已关闭，所以这里不会记录任何改动"
+            description="ttFolio 靠文件监听感知外部编辑器、终端和 agent 的改动。开启后从现在开始记录；开启之前的改动不会补记（可用 Git 页签看已提交的差异）。"
+            action={
+              <Button
+                size="small"
+                type="primary"
+                data-testid="agent-live-enable-watch"
+                onClick={() => setSetting('watchEnabled', true)}
+              >
+                开启监听
+              </Button>
+            }
+          />
+        )}
         <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
           {events.length === 0 ? (
             <div style={{ padding: 24 }}>
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="暂无变更：外部编辑器/终端改文件、或在 ttFolio 里新建改名删除后，都会记录在这里"
+                description={
+                  settings.watchEnabled === true
+                    ? '暂无变更：外部编辑器/终端改文件、或在 ttFolio 里新建改名删除后，都会记录在这里'
+                    : '暂无变更：文件监听当前是关闭的，开启后才会开始记录'
+                }
               />
             </div>
           ) : (
