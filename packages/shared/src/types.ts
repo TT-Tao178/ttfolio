@@ -452,6 +452,8 @@ export type WatchMode = 'follow' | 'on' | 'off';
 export interface ProfileInfo {
   name: string | null;
   hasAvatar: boolean;
+  /** 头像文件 mtime（毫秒）：覆盖上传后用于 URL 版本号，否则 <img> 不会重新取图 */
+  avatarV: number;
   projectCount: number;
   usedDays: number;
   version: string;
