@@ -3,7 +3,7 @@
  * （绝不写项目目录）；保存用户名即同步审计 actor 默认值。 */
 import type { FastifyPluginAsync } from 'fastify';
 import path from 'node:path';
-import { writeFileSync, rmSync, existsSync } from 'node:fs';
+import { writeFileSync, rmSync, existsSync, statSync } from 'node:fs';
 import type { AppContext } from '../context.js';
 import { ok, fail } from './helpers.js';
 import { getSetting, setSetting, logActivity } from '../db/repo/metaRepo.js';
@@ -16,6 +16,19 @@ import type { ProfileInfo } from '@ttfolio/shared';
 const AVATAR_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const AVATAR_MAX_LEN = 1_400_000;
 export const AVATAR_FILE = 'avatar.png';
+
+/**
+ * 头像版本号（0.8.4）：取文件 mtime 毫秒。
+ * 为什么需要它：/avatar 虽已 no-store，但 <img> 的 src 字符串不变时浏览器根本不会重新请求，
+ * 覆盖上传后就一直显示旧图——用户的"第二次上传不实时"正是这个。
+ */
+function avatarVersion(dataDir: string): number {
+  try {
+    return Math.floor(statSync(path.join(dataDir, AVATAR_FILE)).mtimeMs);
+  } catch {
+    return 0;
+  }
+}
 
 /** 使用天数：自最早一条审计记录起算（没有记录时按第 1 天）。 */
 export function usedDays(db: import('better-sqlite3').Database, now: number = Date.now()): number {
@@ -41,6 +54,7 @@ export const profileRoutes: FastifyPluginAsync = async (app) => {
     const info: ProfileInfo = {
       name: name !== null && name.trim() !== '' ? name : null,
       hasAvatar: avatarPath !== null && existsSync(path.join(ctx.layout.dataDir, AVATAR_FILE)),
+      avatarV: avatarVersion(ctx.layout.dataDir),
       projectCount: projectRow?.c ?? 0,
       usedDays: usedDays(db),
       version: ctx.version,
@@ -77,7 +91,7 @@ export const profileRoutes: FastifyPluginAsync = async (app) => {
     }
     setSetting(db, 'profile_avatar_path', AVATAR_FILE);
     logActivity(db, { kind: 'profile.avatar.write', level: 'L1' });
-    return ok({ hasAvatar: true });
+    return ok({ hasAvatar: true, avatarV: avatarVersion(ctx.layout.dataDir) });
   });
 
   app.delete('/api/profile/avatar', async () => {
@@ -89,6 +103,6 @@ export const profileRoutes: FastifyPluginAsync = async (app) => {
     }
     setSetting(db, 'profile_avatar_path', '');
     logActivity(db, { kind: 'profile.avatar.clear', level: 'L1' });
-    return ok({ hasAvatar: false });
+    return ok({ hasAvatar: false, avatarV: 0 });
   });
 };
