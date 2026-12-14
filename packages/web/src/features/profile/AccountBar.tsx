@@ -78,7 +78,11 @@ export function AccountBar(): React.JSX.Element {
           }}
         >
           {profile?.hasAvatar === true ? (
-            <img src={avatarUrl()} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img
+              src={avatarUrl(profile?.avatarV)}
+              alt=""
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
           ) : (
             initial
           )}
