@@ -81,6 +81,12 @@ export interface ProjectDetail extends ProjectSummary {
   agentRepoMode: AgentRepoMode;
   /** 全局记录模式 */
   globalRepoMode: 'on' | 'off';
+  /** 文件监听三态（0.8.2）：follow 跟随全局 | on 强制开 | off 强制关 */
+  watchMode: WatchMode;
+  /** 该项目实际是否在监听（三态 × 全局求值） */
+  watchEnabled: boolean;
+  /** 全局监听开关 */
+  globalWatchEnabled: boolean;
 }
 
 export interface MountInfo {
@@ -438,6 +444,9 @@ export interface AgentRepoSessionFile {
 
 /** 项目资源仓库记录开关三态（FR-13.3 v2）：follow 跟随全局 */
 export type AgentRepoMode = 'follow' | 'on' | 'off';
+
+/** 文件监听三态（与 AgentRepoMode 同构） */
+export type WatchMode = 'follow' | 'on' | 'off';
 
 /** 个人主页（FR-13.7，T-103）：本地单人身份卡。 */
 export interface ProfileInfo {
