@@ -126,7 +126,11 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
           data-testid="profile-avatar"
         >
           {profile?.hasAvatar === true ? (
-            <img src={avatarUrl()} alt="头像" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img
+              src={avatarUrl(profile?.avatarV)}
+              alt="头像"
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
           ) : (
             initial
           )}
