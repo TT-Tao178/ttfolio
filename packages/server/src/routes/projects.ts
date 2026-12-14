@@ -3,6 +3,12 @@ import type { FastifyPluginAsync } from 'fastify';
 import path from 'node:path';
 import type { AppContext } from '../context.js';
 import { ok, fail, toApiError, rewatchProject } from './helpers.js';
+import {
+  getGlobalWatchEnabled,
+  getProjectWatchMode,
+  isWatchEnabled,
+  setProjectWatchMode,
+} from '../db/repo/watchRepo.js';
 import { AppError } from '../core/errors.js';
 import * as fsx from '../core/fsx.js';
 import { assertSafeName, isDriveRoot, validateRegistrableRoot } from '../core/pathGuard.js';
@@ -261,6 +267,9 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
       agentRepoEnabled: getAgentRepoEnabled(db, id),
       agentRepoMode: getProjectRepoMode(db, id),
       globalRepoMode: getGlobalRepoMode(db),
+      watchMode: getProjectWatchMode(db, id),
+      watchEnabled: isWatchEnabled(db, id),
+      globalWatchEnabled: getGlobalWatchEnabled(db),
       mounts: listMounts(db, id),
       archives,
       todoOpenCount: listTodos(db, { projectId: id, includeDone: false }).length,
@@ -301,8 +310,14 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         b.agentRepoMode === null || b.agentRepoMode === 'follow' ? null : b.agentRepoMode,
       );
     }
+    // 文件监听三态（0.8.2）：写在 patchProject 之前，保证 rewatch 读到的就是新值
+    if (b.watchMode !== undefined) {
+      setProjectWatchMode(db, id, b.watchMode === null || b.watchMode === 'follow' ? null : b.watchMode);
+    }
     if (b.externalLinks !== undefined) fields['external_links_json'] = JSON.stringify(b.externalLinks);
     const rev = patchProject(db, id, fields);
+    // 监听三态变更即时生效：开启→建监听；关闭/回落全局关→摘掉监听
+    if (b.watchMode !== undefined) rewatchProject(db, ctx.watcher, id, row.dir_path);
     ctx.sse.publish('project.updated', { projectId: id });
     return ok({ id, rev });
   });
