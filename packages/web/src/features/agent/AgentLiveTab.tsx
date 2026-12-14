@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Empty, Segmented, Select, Switch, Tag, Tooltip } from 'antd';
 import {
   DeleteOutlined,
+  InfoCircleOutlined,
   EditOutlined,
   FolderOpenOutlined,
   PlayCircleOutlined,
@@ -307,9 +308,7 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
           >
             设基线
           </Button>
-          <span style={{ fontSize: 12, opacity: 0.65 }}>
-            {filteredEvents.length} 条 · 已落库（保留 7 天）
-          </span>
+          <span style={{ fontSize: 12, opacity: 0.65 }}>{filteredEvents.length} 条 · 保留 7 天</span>
           <Select
             size="small"
             allowClear
@@ -337,14 +336,16 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
           <Alert
             type="warning"
             showIcon
-            style={{ margin: '8px 10px 0' }}
-            // 一行讲清"为什么空 + 去哪改"，展开成长段说明会把动态页挤乱
+            style={{ margin: '6px 10px 0', padding: '4px 10px' }}
+            // 中栏只有 ~500px：长说明会把工具栏和空态挤到换行，细节收进 Tooltip
             message={
-              watchMode === 'off'
-                ? '本项目已单独关闭文件监听，这里不会记录任何改动'
-                : '文件监听默认关闭，所以这里不会记录任何改动'
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {watchMode === 'off' ? '本项目已关闭文件监听' : '文件监听默认关闭'}
+                <Tooltip title="可在「概览 → 项目属性 → 文件监听」调整；开启后从现在开始记录，之前的改动需用 Git 页签看差异">
+                  <InfoCircleOutlined style={{ opacity: 0.5 }} />
+                </Tooltip>
+              </span>
             }
-            description="可在「概览 → 项目属性 → 文件监听」调整；开启后从现在开始记录，之前的改动需用 Git 页签看差异。"
             action={
               <Button
                 size="small"
@@ -353,7 +354,7 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
                 loading={setWatch.isPending}
                 onClick={() => setWatch.mutate('on')}
               >
-                本项目开启
+                开启
               </Button>
             }
           />
@@ -363,11 +364,7 @@ export function AgentLiveTab({ projectId }: { projectId: string }): React.JSX.El
             <div style={{ padding: 24 }}>
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  watchOn === true
-                    ? '暂无变更：外部编辑器/终端改文件、或在 ttFolio 里新建改名删除后，都会记录在这里'
-                    : '暂无变更：本项目的文件监听是关闭的，开启后才会开始记录'
-                }
+                description={watchOn === true ? '暂无变更' : '暂无变更（监听已关闭）'}
               />
             </div>
           ) : (
