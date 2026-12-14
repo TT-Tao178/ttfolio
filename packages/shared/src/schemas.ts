@@ -89,6 +89,8 @@ export const projectPatchSchema = z.object({
   agentRepoEnabled: z.boolean().optional(),
   /** 资源仓库三态（FR-13.3 v2）：null/follow=跟随全局 */
   agentRepoMode: z.enum(['follow', 'on', 'off']).nullish(),
+  /** 文件监听三态（0.8.2）：follow 跟随全局 | on 本项目强制开 | off 强制关 */
+  watchMode: z.enum(['follow', 'on', 'off']).nullish(),
   /** 项目外链收藏（FR-13.12 / T-110）：wiki/仓库/文档站 */
   externalLinks: z
     .array(z.object({ label: z.string().min(1).max(50), url: z.string().url().max(500) }))
