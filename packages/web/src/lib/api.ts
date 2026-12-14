@@ -258,8 +258,13 @@ export function rawUrl(projectId: string, rel: string): string {
 }
 
 /** 个人头像（FR-13.7）：数据目录 avatar.png，经用户内容端口伺服（query token）。 */
-export function avatarUrl(): string {
-  return `${userContentBase()}/avatar?token=${encodeURIComponent(token())}`;
+/**
+ * 个人头像 URL（0.8.4）：带 `v`=文件 mtime。
+ * 服务端虽是 no-store，但 <img> 的 src 不变时浏览器不会重新请求，覆盖上传后仍是旧图。
+ */
+export function avatarUrl(v?: number | null): string {
+  const base = `${userContentBase()}/avatar?token=${encodeURIComponent(token())}`;
+  return v === undefined || v === null || v <= 0 ? base : `${base}&v=${Math.round(v)}`;
 }
 
 /** 项目头像（可选功能 2026-10-29）：avatars/<id>.png 经用户内容端口伺服；
