@@ -47,16 +47,16 @@
 
   <!-- feature chips -->
   <g font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600">
-    <rect x="214" y="300" width="156" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="292" y="322" text-anchor="middle" fill="#cbd5e1">Agent 动态页</text>
-    <rect x="382" y="300" width="112" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="438" y="322" text-anchor="middle" fill="#cbd5e1">窗口寄宿</text>
-    <rect x="506" y="300" width="96" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="554" y="322" text-anchor="middle" fill="#cbd5e1">终端 · Git</text>
-    <rect x="614" y="300" width="112" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="670" y="322" text-anchor="middle" fill="#cbd5e1">媒体 · 找图</text>
-    <rect x="738" y="300" width="140" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="808" y="322" text-anchor="middle" fill="#cbd5e1">批量重命名预检</text>
+    <rect x="214" y="300" width="150" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="289" y="322" text-anchor="middle" fill="#cbd5e1">Agent 动态页</text>
+    <rect x="374" y="300" width="104" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="426" y="322" text-anchor="middle" fill="#cbd5e1">窗口寄宿</text>
+    <rect x="488" y="300" width="96" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="536" y="322" text-anchor="middle" fill="#cbd5e1">终端 · Git</text>
+    <rect x="594" y="300" width="188" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="688" y="322" text-anchor="middle" fill="#cbd5e1">媒体资源可视化管理</text>
+    <rect x="792" y="300" width="142" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="863" y="322" text-anchor="middle" fill="#cbd5e1">批量重命名预检</text>
   </g>
 
   <!-- right badge -->
