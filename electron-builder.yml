@@ -1,5 +1,4 @@
 # electron-builder 配置（NSIS 安装包，Windows x64）
-# 关键决策见 DECISIONS 2026-09-22 桌面版条目：
 #  - 数据目录在 %APPDATA%\ttFolio，卸载默认**不删数据**（索引库/备份/回收站都在那）
 #  - NSIS Unicode 安装器 + 允许改安装目录 → 中文安装路径/中文用户名均可用
 #  - better-sqlite3 以 electron ABI 预编译产物分发（asar 外置，native 模块不能进 asar）
@@ -25,7 +24,7 @@ files:
   - node_modules/bindings/**/*
   - node_modules/file-uri-to-path/**/*
   - node_modules/node-pty/**/*
-  # koffi（窗口寄宿 T-131）：N-API 预编译 FFI，原生二进制在 @koromix/koffi-<platform>
+  # koffi（窗口寄宿）：N-API 预编译 FFI，原生二进制在 @koromix/koffi-<platform>
   # 子包里（koffi 的 CJS 入口按 __dirname 去找），两处都要打进去且在 asar 外
   - node_modules/koffi/**/*
   - node_modules/@koromix/**/*
