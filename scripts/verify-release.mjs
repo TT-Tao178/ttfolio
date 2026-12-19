@@ -1,16 +1,14 @@
 /**
- * Release 产物体检（T-151）：确认"页建好了"之外，**资产真的能下**。
+ * Release 产物体检：确认"页建好了"之外，**资产真的能下**。
  *
- * 为什么需要它：2026-11-19 出 0.6.8 时，后台上传实际已完成，但任务包装器报
- * "failed with exit code 0"，中途查 API 又看到 assets=[]（GitHub 要整段传完才登记），
- * 结果白等十几分钟还准备重传 147MB。真正的判据只有三条：
+ * 判据只有三条：
  *   ① 资产 state=uploaded；② 远端 size 与本地逐字节一致；③ Range 拉一段能拿到 PE 头。
  *
  * 用法：
  *   node scripts/verify-release.mjs 0.6.8
  *   node scripts/verify-release.mjs 0.6.8 --asset dist-electron/ttFolio-Setup-0.6.8.exe
  *   node scripts/verify-release.mjs 0.6.8 --wait 600        # 上传还没完时轮询等它出现
- * 环境变量：https_proxy（受限网络走本地代理，与 create-release.mjs 一致）
+ * 环境变量：HTTPS_PROXY / https_proxy（可选，curl 走代理）
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -102,7 +100,7 @@ for (;;) {
     fail(
       asset === undefined
         ? `Release 里没有 ${assetName}（现有：${names}）。上传用：\n` +
-            `  curl.exe -x ${proxy || '$HTTPS_PROXY'} -X POST -H "Authorization: Bearer <token>" \\\n` +
+            `  curl.exe${proxy !== '' ? ` -x ${proxy}` : ''} -X POST -H "Authorization: Bearer <token>" \\\n` +
             `    -H "Content-Type: application/octet-stream" --data-binary @${localAsset} \\\n` +
             `    "https://uploads.github.com/repos/TT-Tao178/ttfolio/releases/${rel.json.id}/assets?name=${assetName}"`
         : `${assetName} 状态是 ${asset.state}（没传完）——等一会再跑，或加 --wait`,
