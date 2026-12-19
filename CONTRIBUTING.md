@@ -43,7 +43,7 @@
 git ls-files | grep -Ei "\.log$|\.db($|-)|\.exe$|(^|/)node_modules/|^app/|^dist-electron" || echo "干净"
 
 # 2) 有没有本机路径、用户名、疑似密钥（排除本文件）
-git grep -nE 'D:\\Workspace|C:\\Users\\[0-9]|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' -- . ':!CONTRIBUTING.md' || echo "无本机路径 / 疑似密钥"
+git grep -nE 'C:\\Users\\[^\\]+|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' -- . ':!CONTRIBUTING.md' || echo "无本机路径 / 疑似密钥"
 
 # 3) 这次加了什么、有多大
 git diff --cached --stat
@@ -112,6 +112,17 @@ Refs: 相关 issue 或提交
 
 提交信息中**不要出现本机真实路径、用户名、网络环境细节**——仓库公开，提交历史永久可见（示例路径一律用 `D:\demo\...` 占位）。
 
+## AI 工具与提交责任
+
+本项目**不禁止**使用 AI 编程助手、代码生成或审查工具，但使用它们不会降低对提交质量的要求：
+
+1. **提交者负全责**：每一条提交的最终责任都在提交者本人。提交前必须亲自读懂改动、确认符合仓库约定，并在本地跑过门禁；不能以「这是 AI 写的」作为免责或跳过验证的理由。
+2. **允许 AI，要求人工验证**：AI 生成的代码必须由你逐段审查、理解并验证（单测、手测或 e2e），PR 描述里请写明你验证了什么。无法解释其行为的改动不要提交。
+3. **不接受自动化 PR**：由 AI Agent 自动提交、批量生成、未经人工审阅与验证的 PR 会被直接关闭；请先开 Issue 对齐方向。
+4. **提交身份只有本人**：仓库历史中只允许贡献者本人的提交身份。禁止在提交信息、标签标注或 PR 正文中加入 `Co-Authored-By: Claude`、`Generated with Claude Code` 等任何 AI 工具的署名或生成标记。
+5. **不提交过程噪声**：AI 会话链接、提示词草稿、内部任务编号、过程记录不进入代码、提交信息、Issue 或 PR。
+6. **同样适用于维护者**：维护者使用 AI 工具辅助生成的文件同样需要逐项核对事实与链接，再提交。
+
 ## PR 要求
 
 - 门禁四项全绿；
@@ -131,7 +142,7 @@ Refs: 相关 issue 或提交
 8. `node scripts/create-release.mjs X.Y.Z "要点一 · 要点二"` 创建 / 更新 Release 页，上传 `exe`、`.blockmap`、`latest.yml`，再运行 `node scripts/verify-release.mjs X.Y.Z` 确认资产可下载；
 9. `npm rebuild better-sqlite3` 恢复 Node ABI，再继续本地开发。
 
-Release 页只写用户可感知的变更，不写内部任务编号或过程记录。
+Release 页只写用户可感知的变更，不写内部任务编号或过程记录；正文结构、正反例与发布前检查清单按 [docs/release-notes-template.md](docs/release-notes-template.md) 执行。
 
 ## 已知边界
 
