@@ -1,178 +1,197 @@
 <div align="center">
 
-# ttFolio
+<img src="docs/images/banner.svg" alt="ttFolio — Local-first project workbench" width="100%">
 
-**A local project file manager** — bring the project folders on your disk back into one window: browse files, flip through media, rename in bulk, and keep a dedicated desk for AI-assisted coding.
+**Local-first project workbench · See exactly what your AI agent changed**
+
+Bring the project folders on your disk back into one desktop window: browse and edit files, explore media, batch rename, run terminals, review Git — and give vibe coding a visible workstation.
+
+[![Release](https://img.shields.io/github/v/release/TT-Tao178/ttfolio?label=release&color=1677ff)](https://github.com/TT-Tao178/ttfolio/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#get-ttfolio)
+[![CI](https://github.com/TT-Tao178/ttfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/TT-Tao178/ttfolio/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A522-339933.svg)](package.json)
 
 [简体中文](README.md) | English
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](https://github.com/TT-Tao178/ttfolio/releases)
-[![Version](https://img.shields.io/github/v/release/TT-Tao178/ttfolio?label=version&color=1677ff)](https://github.com/TT-Tao178/ttfolio/releases)
-[![CI](https://github.com/TT-Tao178/ttfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/TT-Tao178/ttfolio/actions/workflows/ci.yml)
+[Download](#get-ttfolio) · [Screenshots](#screenshots) · [Features](#features) · [Docs](#documentation) · [Contributing](#contributing)
 
 </div>
 
-Register a project folder once, and stop bouncing between Explorer, an image viewer, a terminal, an editor and a Git client.
+---
 
-- **A home for your projects** — register, analyze, group, tag and search; see language breakdown and recent changes at a glance
-- **A read-only gallery for media** — two thumbnail tiers, dominant-color filter, perceptual-hash similar-image search; derived data never touches your project folders
-- **A visible desk for AI coding** — integrated terminal, native window hosting, Git, and a Live tab that lists every round of edits by source (agent / this app / external)
+## What is ttFolio
 
-## Features
+ttFolio is a **local project workbench for Windows**. Register a project folder once and you no longer need to jump between Explorer, an image viewer, a terminal, an editor and a Git client.
 
-### 1. Local project file management
+It focuses on three things:
 
-- **Register & analyze** — paste paths, use the folder dialog, or batch-register children; automatic project type, language breakdown (Linguist-compatible), tech stack and Git summary
-- **Browse & edit** — lazy-loading file tree, CodeMirror 6, image / PDF / Office preview; draft protection, external-change detection, three-way save conflict handling; UTF-8 / BOM / UTF-16 / GBK and CRLF / LF preserved as-is
-- **File operations** — context menu (copy / move / rename / copy path / reveal in Explorer); every deletion goes to a restorable trash
-- **Search** — `Ctrl+K` command palette with project / file name / file content search (SQLite FTS5, CJK friendly, incremental index)
+- **A home base for projects** — register, analyze, group, tag and search; see each project's language breakdown and latest changes at a glance.
+- **A read-only viewing desk for assets** — two-tier thumbnails, dominant-color filtering and perceptual-hash similarity search; derived data is never written into your project folders.
+- **A visible workstation for AI coding** — an integrated terminal, window hosting, Git, and an Activity page that groups every round of changes by source (agent / app / external), so you can see exactly what the AI touched.
 
-### 2. Vibe coding desk: see what the agent actually changed
+## Get ttFolio
 
-- **Live tab** — groups each round of edits into a burst and lists every created / modified / deleted file, with source badges for **agent / this app / external**. Open any file to read the current content, or diff it against the Git HEAD baseline — no scrolling through chat history
-- **Integrated terminal** — collapsible bottom panel, multiple tabs, one shell each; project paths in output are clickable
-- **Window hosting** — embed Cursor / VS Code / browser windows as native child windows inside a tab, with native keyboard, mouse and IME
-- **Git** — status, diff, staging, commit, history and branch switching; no push/pull, no credentials stored
-- **Session restore & todos** — tabs and positions survive a restart; includes a lightweight todo list and file compare
+> [!TIP]
+> Head to [Releases](https://github.com/TT-Tao178/ttfolio/releases/latest) and download the latest `ttFolio-Setup-x.y.z.exe`. Double-click to install — **no Node.js or other runtime required**.
 
-### 3. Image & asset management
-
-- **Media library** — scans images / audio / video in your projects; two thumbnail tiers (640 grid / 1920 lightbox)
-- **Find fast** — filter by one of 12 dominant colors; "find similar" in the lightbox via perceptual hash (Hamming distance ≤ 10)
-- **Read-only safety** — thumbnails and derived data live only in the app data directory, never in your projects
-
-### 4. Batch rename
-
-- **Two modes** — files or folders; pick a directory and list everything
-- **Edit like a spreadsheet** — type the new name inline; the extension stays fixed on the right
-- **Rules** — replace (empty = delete), numbering (start / digits), one-click reset
-- **Nine conflict checks** — target exists / duplicate in batch / illegal characters / Windows reserved names / trailing space or dot / empty name / too long / case-only / no permission; red inline with a reason, commit is blocked
-- **Chunked execution** — 200 per chunk, progress and cancel; undo is session-scoped, cyclic renames (A→B, B→A) go through temporary names
-- **Nothing goes stale** — thumbnails, media index, recent files and search index are updated together
-
-### Also
-
-- **Collections · tags · views** — nested collections, tag filters, custom views, card / table layouts, one-click relocate for missing folders
-- **Dashboard** — KPIs, projects needing attention, aggregated language breakdown, cross-project recent commits
-- **Docs & architecture** — Markdown discovery and rendering, external doc mounts; split HTML / image / text preview for architecture folders (dedicated read-only port + iframe sandbox)
-- **Themes** — light / dark / electric-red / cyberpunk / minimal-sketch / follow system, with native title bar sync on desktop
-- **Desktop app** — Electron + NSIS installer, in-process server, native dialogs, built-in update check
+- System: Windows 10 / 11 x64; custom install directory (Unicode paths supported), no administrator privileges required.
+- Data location: `%APPDATA%\ttFolio\` (project index database, thumbnails, trash, backups and logs); uninstalling keeps your data by default.
+- The installer is not code-signed: on a SmartScreen prompt choose "More info → Run anyway". The first launch may take up to a minute while antivirus scans the app; later launches usually take a few seconds.
 
 ## Screenshots
 
-> Project names and paths in the screenshots are synthetic placeholders.
+> Project names, paths and contents in the screenshots are synthetic placeholder data.
 
-Dashboard (light, default): KPIs, aggregated language breakdown, collections and last-opened time
+| Workbench overview | File browsing & editing |
+| :--: | :--: |
+| ![Workbench overview](docs/images/overview.png) | ![Project files](docs/images/project-files.png) |
+| KPIs, aggregated language breakdown, collections and recent projects | Lazy file tree, CodeMirror 6, tags and notes |
 
-![Dashboard](docs/images/overview.png)
+| Agent activity | Git history |
+| :--: | :--: |
+| ![Agent changes](docs/images/agent-changes.png) | ![Git history](docs/images/git-history.png) |
+| Changes grouped into bursts with agent / app / external badges; view current content or diff against baseline | Working tree status and commit history; local operations only, no stored credentials |
 
-File browsing & editing (electric-red theme): lazy-loading tree, CodeMirror 6, tags and notes
+| Batch rename | Command palette (`Ctrl+K`) |
+| :--: | :--: |
+| ![Batch rename](docs/images/batch-rename.png) | ![Command palette](docs/images/command-palette.png) |
+| Table-wide new names generated by rules, conflicts marked inline, nothing written until confirmed | Project / file / content search with highlighted matches |
 
-![Project files](docs/images/project-files.png)
+Six themes are included: Light, Dark, Electric Red Glow, Cyberpunk, Minimal Sketch and Follow System, with native title bar syncing on desktop.
 
-Live tab: each round of edits grouped into a burst with source badges for **agent** / this app / external
+## Features
 
-![Agent changes at a glance](docs/images/agent-changes.png)
+| Module | What you can do | Learn more |
+| ------ | ---------------- | ---------- |
+| **Local file management** | Register and analyze projects (language stats follow Linguist), lazy file tree, CodeMirror 6 editor, image / PDF / Office previews; draft protection, external-change detection, three-way save conflict resolution; round-trips UTF-8 / BOM / UTF-16 / GBK and CRLF / LF; copy / move / rename / copy path / reveal in Explorer; deletions always go to Trash and can be restored to their original path | [Technical reference](docs/technical.md) |
+| **Command palette & search** | `Ctrl+K` command palette; search across project names, file names and file contents (SQLite FTS5, CJK-friendly, incremental index) | [Code map](docs/CODEMAP.md) |
+| **Agent activity** | Groups each round of changes into bursts and lists every created / modified / deleted file; source badges distinguish **agent / app / external** changes; open any file to see its current content or diff against the Git HEAD baseline | [Agent activity](docs/features/agent-activity.md) |
+| **Window hosting & terminal** | Collapsible multi-tab terminal, one shell per tab, clickable project paths in output; host native windows such as Cursor, VS Code or browsers as tabs with native keyboard, mouse and IME input; lightweight todos and file compare; tabs and layout survive restarts | [Window hosting](docs/features/window-hosting.md) |
+| **Media library** | Scan images / audio / video inside projects, two-tier thumbnails (640 grid / 1920 lightbox); 12-color dominant-color filter; perceptual-hash "find similar" (Hamming distance ≤ 10); thumbnails and derived data stay in the app data directory | [Media library](docs/features/media-library.md) |
+| **Batch rename** | File or folder mode with a full table; edit new names inline with the extension pinned on the right; rule bar with replace, numbering and reset; nine conflict checks marked inline and blocking submission; chunked execution (200 per chunk), cancellable; session-scoped undo with temporary-name staging for swap cycles; thumbnails, media index, recent files and search index stay in sync | [Batch rename](docs/features/batch-rename.md) |
+| **Git** | Working tree status, diff, stage, commit, history and branch switching; local operations only — no push/pull, no stored credentials | [Technical reference](docs/technical.md) |
+| **Docs & architecture diagrams** | Auto-discovered Markdown rendering and external doc mounts; split-pane preview of HTML / images / text in diagram folders (separate read-only port + iframe sandbox); built-in [architecture & feature map](docs/architecture.html) | [Architecture map](docs/architecture.html) |
+| **Collections · tags · views** | Nested collections, tag filters, custom views, card wall / table views, one-click relink for missing projects; overview aggregates KPIs, attention items, language breakdown and recent commits | [Technical reference](docs/technical.md) |
 
-Git: working-tree status and commit history (no push/pull, no credentials stored)
+## Get ttFolio
 
-![Git history](docs/images/git-history.png)
+### For users: installer
 
-Batch rename: list a whole directory, generate names by rules, conflicts flagged inline, nothing touches disk until you confirm
+- Download: [Releases](https://github.com/TT-Tao178/ttfolio/releases/latest) → `ttFolio-Setup-x.y.z.exe`
+- System: Windows 10 / 11 x64
+- Data directory: `%APPDATA%\ttFolio\`; uninstall keeps data by default
+- Updates: the in-app "Check for updates" notifies you and opens the download page (no silent auto-update because the installer is unsigned)
 
-![Batch rename](docs/images/batch-rename.png)
+> [!WARNING]
+> Three things to know on first run:
+> 1. **SmartScreen prompt** — the installer is not code-signed; choose "More info → Run anyway".
+> 2. **Slow first launch** — antivirus may scan the extracted app once (about a minute); later launches usually take a few seconds.
+> 3. **Don't register a whole drive** — you can register any local folder, but prefer concrete project folders or a parent folder (e.g. `D:\Projects`) grouped with collections. Registering `D:\` or `C:\` triggers a recursive scan of the entire drive, can take a long time with hundreds of thousands of files, and widens the operation scope to the whole disk. See [FAQ](docs/faq.md#why-not-register-a-whole-drive-root).
 
-Command palette (`Ctrl+K`): project / file / content search with highlighted matches
+### From source
 
-![Command palette](docs/images/command-palette.png)
-
-## Download & install
-
-Grab `ttFolio-Setup-x.y.z.exe` from [Releases](https://github.com/TT-Tao178/ttfolio/releases).
-
-- Windows 10/11 x64; no Node.js or other runtime required
-- Custom install directory (non-ASCII paths supported), no admin rights needed
-- Data lives in `%APPDATA%\ttFolio\`; uninstalling keeps your data by default
-- The installer is **not code-signed**: on SmartScreen choose "More info → Run anyway"; the first launch may trigger a full antivirus scan (~1 min), later starts are usually within seconds
-
-## Run from source
-
-Requires Node.js ≥ 22. Git is optional (the Git tab is disabled without it; everything else works).
+Requires Node.js ≥ 22; Git is optional (without it the Git tab is unavailable, everything else works).
 
 ```bash
 npm install
-npm run dev        # backend 127.0.0.1:7717 + frontend localhost:5173
+npm run dev        # server 127.0.0.1:7717 + web localhost:5173
 ```
 
-| Command               | Description                                                   |
-| --------------------- | ------------------------------------------------------------- |
-| `npm run dev`         | Development mode (Vite + Fastify hot reload)                  |
-| `npm run typecheck`   | Strict TypeScript check (shared / server / web)               |
-| `npm run lint`        | ESLint + Prettier, zero-warning policy                        |
-| `npm run test`        | Vitest unit & integration tests (real SQLite / git fixtures)  |
-| `npm run test:e2e`    | Playwright end-to-end tests                                   |
-| `npm run build`       | Production build                                              |
-| `npm run dist:win`    | Package the Windows installer (with artifact self-check)      |
+| Command | Description |
+| ------- | ----------- |
+| `npm run dev` | Development mode (Vite + Fastify hot reload) |
+| `npm run typecheck` | Strict TypeScript check (shared / server / web) |
+| `npm run lint` | ESLint + Prettier check, zero warnings tolerated |
+| `npm run test` | Vitest unit and integration tests (real SQLite / git fixtures) |
+| `npm run test:e2e` | Playwright end-to-end tests |
+| `npm run build` | Production build |
+| `npm run dist:win` | Build the Windows installer (artifact self-check and real launch smoke test) |
 
-> Packaging switches `better-sqlite3` in your local `node_modules` to the Electron ABI — run `npm rebuild better-sqlite3` (or `node scripts/check-abi.mjs --fix`) before continuing development.
+> [!NOTE]
+> Packaging switches `better-sqlite3` in your local `node_modules` to the Electron ABI. Before resuming development run `npm rebuild better-sqlite3` (or `node scripts/check-abi.mjs --fix`) to restore the Node ABI. Full script reference: [Technical reference · Scripts](docs/technical.md#scripts).
+
+## Documentation
+
+| Document | Contents |
+| -------- | -------- |
+| [Documentation index](docs/README.md) | Entry point for all public docs |
+| [Technical reference](docs/technical.md) | Architecture, runtime & ports, route domains, core modules, database migrations, frontend structure, desktop shell, tests and release flow |
+| [Code map](docs/CODEMAP.md) | "Where do I change X": directory layout, common entry points, key invariants, steps to add a route or feature |
+| [FAQ](docs/faq.md) | Installer and antivirus prompts, data directory, performance limits, ABI errors, port conflicts and more |
+| [Agent activity](docs/features/agent-activity.md) | Change grouping, source attribution, baseline diff and usage tips |
+| [Window hosting](docs/features/window-hosting.md) | How native child-window hosting works, limits and common questions |
+| [Batch rename](docs/features/batch-rename.md) | Rules, nine conflict checks, execution and undo semantics |
+| [Media library](docs/features/media-library.md) | Thumbnails, dominant colors, perceptual hashes and derived-data isolation |
+| [Security model](docs/features/security-model.md) | Local-only listener, path gate, read-only content port, credentials and privacy boundary |
+| [Architecture & feature map](docs/architecture.html) | Offline-ready single-page static architecture map |
+| [Changelog](CHANGELOG.md) | Release-by-release changes |
+| [Contributing guide](CONTRIBUTING.md) | Dev environment, directory naming, commit rules, local gates and AI tool policy |
 
 ## Tech stack & architecture
 
-| Layer       | Choice                                                               |
-| ----------- | -------------------------------------------------------------------- |
-| Desktop     | Electron + NSIS (`titleBarOverlay`), node-pty, koffi                 |
-| Frontend    | React + TypeScript + Vite, Ant Design 5, zustand, TanStack Query / Virtual, CodeMirror 6, xterm.js |
-| Backend     | Fastify, better-sqlite3 (SQLite WAL), chokidar, zod, pino            |
-| Shared      | `packages/shared`: types, zod schemas, error codes, constants        |
-| Testing     | Vitest (unit / integration), Playwright (e2e)                        |
+| Layer | Choice |
+| ----- | ------ |
+| Desktop shell | Electron + NSIS (`titleBarOverlay` native window controls), node-pty, koffi (Win32 window hosting) |
+| Frontend | React 19 + TypeScript + Vite, Ant Design 5, zustand, TanStack Query / Virtual, CodeMirror 6, xterm.js |
+| Server | Fastify, better-sqlite3 (SQLite WAL), chokidar, zod, pino |
+| Shared contracts | `packages/shared`: types, zod schemas, error code enum, constants, media and semver helpers |
+| Tests | Vitest (unit / integration), Playwright (e2e) |
 
 ```text
 React SPA (packages/web)
    │  HTTP /api/*  ·  SSE /api/events  ·  read-only content port /raw /thumbs
    ▼
 Fastify (packages/server)
-   ├─ routes/   zod validation → guards (pathGuard) → services → {ok,data} | {ok:false,error}
-   ├─ core/     pure capabilities: fsx (atomic write / encoding), git, trash, search, watcher, tasks, analyzer, sse …
-   ├─ db/       repo/* owns SQL; migrations/*.sql are append-only
-   └─ static/   userContent.ts read-only port (media / raw files, supports Range)
+   ├─ routes/   zod validation → pathGuard → business logic → unified envelope {ok,data} | {ok:false,error}
+   ├─ core/     pure capabilities: fsx (atomic write/encoding)  git  trash  search  watcher  tasks  analyzer  sse …
+   ├─ db/       repo/* owns SQL; src/migrations/*.sql append-only
+   └─ static/   userContent.ts separate read-only port (images/audio/video/raw files, Range support)
    ▼
 Disk (source of truth) + SQLite (index)
 ```
 
-- Dependencies flow one way: `web → shared`, `server → shared`; `shared` depends on no other workspace package.
-- In the desktop build, `electron/main.cjs` starts the server in-process (no system Node needed); the source/browser mode runs without the desktop shell and talks to the local server directly.
+- Dependency direction is one-way: `web → shared`, `server → shared`; `shared` depends on nothing.
+- The desktop build starts the server in-process from `electron/main.cjs` with no system Node; the source / browser build has no desktop shell and talks to the local server directly.
+- The repository ships 350+ files: 18 server route files, 34 core modules, 20 migrations; 21 frontend feature areas; 53 test files with 373 unit and integration tests, plus 8 e2e specs. Full breakdown in the [technical reference](docs/technical.md).
 
 ## Design & security
 
-- **Local only** — servers bind to `127.0.0.1` only (main service defaults to `7717`, read-only content port `+100`); no telemetry; no outbound network except explicit user actions (update check, Git, reveal in Explorer, etc.)
-- **Single path gate** — every user path goes through `core/pathGuard.ts` (hazard checks → realpath → allow-list containment); string `startsWith` is never used for containment
-- **Disk is the source of truth** — analysis / browsing / search never write to your project; writes use a temp file in the same directory + fsync + rename
-- **Delete means recycle** — deletions only move files to a restorable trash
-- **Read-only content port** — raw files and thumbnails are served from a separate read-only port with a project-scoped content ticket; the only write entry is the main service
-- **Derived data stays out** — thumbnails, indexes, backups and trash live only in the app data directory
-- **Append-only migrations** — published `migrations/00XX_*.sql` files are never edited; startup verifies integrity and only renames a genuinely corrupted database
-- **Credentials stay local** — the GitHub token is encrypted with Windows DPAPI in the app data directory, never logged or shipped to the frontend
+- **Local only** — the server listens on `127.0.0.1` only (main service default `7717`, read-only content port `+100`); no telemetry, and no network traffic except actions you explicitly trigger (update check, Git, opening Explorer, etc.).
+- **One gate for paths** — every user path goes through `core/pathGuard.ts` (dangerous-segment check → realpath → whitelist containment); whitelist roots are registered project folders only, never string `startsWith` checks.
+- **Disk is the source of truth** — analysis, browsing and search never write; user files are written via temp file in the same directory + fsync + rename.
+- **Delete means trash** — deletions only move files and can be restored to their original path.
+- **Read-only content port** — raw files and thumbnails are served by a separate read-only port that requires a per-project capability token; write endpoints live only on the main service.
+- **Derived data stays out** — thumbnails, indexes, backups and trash are written only to the app data directory, never into project folders.
+- **Append-only migrations** — released `migrations/00XX_*.sql` files are never edited; new ones get new numbers. Startup runs a health check and renames only truly corrupted databases to self-heal.
+- **Credentials never leave the machine** — GitHub tokens are encrypted with Windows DPAPI and stored in the app data directory; they never appear in logs or frontend bundles.
 
-Report security issues privately as described in [SECURITY.md](SECURITY.md).
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); the full boundary is documented in [Security model](docs/features/security-model.md).
 
-## Status & known boundaries
+## Status & known limitations
 
-- Version **0.8.4**; Windows-first, maintained by an individual. Issues and PRs are welcome, best-effort response.
+- Current version **0.8.4**, Windows-first, maintained by a single person; issues and PRs are welcome, responses are best-effort.
 - **Known limitations**:
-  - The installer is unsigned, so updates are "manual check + guided download" (no silent auto-update);
-  - The file-tree cache is invalidated per project; external changes may lag by up to ~400 ms;
-  - Large directories (> 200 entries) omit `size` / `mtime` up front and query them on demand;
-  - A single analysis scans at most 200,000 files, then stops and marks the project as partial.
-- **Registering a whole drive**: possible, but ttFolio asks for confirmation first. Registration triggers a recursive scan (skipping `node_modules` and `.git`), which can take a long time on hundreds of thousands of files, and the operation scope becomes the whole drive. Prefer specific project folders or a parent folder such as `D:\Projects` and group them with collections; avoid drive roots like `D:\` or `C:\`.
+  - The installer is unsigned, so updates are manual with a guided download; no silent auto-update.
+  - The file-tree cache is invalidated per project; external changes can lag up to ~400 ms.
+  - Large directories (> 200 entries) do not preload `size` / `mtime`; they are fetched on demand.
+  - A single analysis indexes at most 200,000 files, then stops and marks the project as "partial".
+- More questions and troubleshooting: [FAQ](docs/faq.md).
 
 ## Contributing
 
-- Open an issue first to align on direction, then send a PR. See [CONTRIBUTING.md](CONTRIBUTING.md) for layout, naming, commit conventions and local gates.
-- By participating you agree to follow the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- This repository does **not** publish internal development logs or draft decision records; keep contributions to source, configuration and public documentation.
+- Open an [issue](https://github.com/TT-Tao178/ttfolio/issues) to align on direction before sending a PR; [CONTRIBUTING.md](CONTRIBUTING.md) covers directory conventions, naming rules, commit conventions, local gates and the AI tool policy.
+- By participating you agree to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- This repository does **not** publish internal development ledgers, process notes or decision drafts; keep commits limited to source, configuration and public documentation.
 
-## Changelog & license
+If ttFolio helps you, a Star ⭐ is the best support.
 
-- Changes: [CHANGELOG.md](CHANGELOG.md)
-- License: [MIT](LICENSE) © TT-Tao178
+## Acknowledgements
+
+ttFolio stands on the shoulders of these open-source projects:
+
+[Electron](https://www.electronjs.org/) · [React](https://react.dev/) · [Vite](https://vite.dev/) · [Ant Design](https://ant.design/) · [zustand](https://github.com/pmndrs/zustand) · [TanStack Query](https://tanstack.com/query) / [Virtual](https://tanstack.com/virtual) · [CodeMirror 6](https://codemirror.net/) · [xterm.js](https://xtermjs.org/) · [Fastify](https://fastify.dev/) · [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) · [chokidar](https://github.com/paulmillr/chokidar) · [zod](https://zod.dev/) · [pino](https://getpino.io/) · [node-pty](https://github.com/microsoft/node-pty) · [koffi](https://koffi.dev/) · [pdf.js](https://mozilla.github.io/pdf.js/) · [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) · [SheetJS](https://sheetjs.com/) · [Vitest](https://vitest.dev/) · [Playwright](https://playwright.dev/)
+
+## License
+
+[MIT](LICENSE) © TT-Tao178
