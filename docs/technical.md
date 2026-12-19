@@ -10,7 +10,7 @@ ttFolio 是一个本地 monorepo，共三个 workspace 包 + 一个桌面外壳�
 ```text
 ttfolio/
 ├─ packages/
-│  ├─ shared/    共享契约：类型、zod schema、错误码、常量、媒体与 semver 工具（零依赖）
+│  ├─ shared/    共享契约：类型、zod schema、错误码、常量、媒体与 semver 工具（仅依赖 zod）
 │  ├─ server/    Fastify 服务端：路由、核心能力、SQLite 访问、只读内容端口
 │  └─ web/       React SPA：工作台、标签页、编辑器、媒体库、动态页等 21 个功能域
 ├─ electron/     桌面外壳：main.cjs（进程内启动服务端）、preload.cjs、embed-host.cjs（Win32 窗口寄宿）
@@ -21,7 +21,7 @@ ttfolio/
 └─ .github/      CI、Issue / PR 模板、release.yml
 ```
 
-依赖方向严格单向：`web → shared`、`server → shared`，`shared` 不依赖任何包；`web` 与 `server` 之间不共享运行时代码，只通过 `shared` 中的类型与契约对齐。
+依赖方向严格单向：`web → shared`、`server → shared`，`shared` 只依赖 zod，不依赖 server / web；`web` 与 `server` 之间不共享运行时代码，只通过 `shared` 中的类型与契约对齐。
 
 ### 两种运行形态
 
