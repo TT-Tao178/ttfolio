@@ -58,7 +58,7 @@ ttFolio 是一个 **Windows 本地项目工作台**。登记一次项目目录�
 | ![批量重命名](docs/images/batch-rename.png) | ![命令面板](docs/images/command-palette.png) |
 | 整表列出、按规则生成新名、冲突行内标红，确认前不动磁盘 | 项目 / 文件 / 内容三档搜索，命中高亮 |
 
-界面提供 6 套主题：浅色、深色、电红发光、赛博朋克、极简手绘、跟随系统，桌面版标题栏同步。
+界面提供 7 种外观：浅色、深色、电红发光、赛博朋克、极简手绘、流光玻璃，以及跟随系统，桌面版标题栏同步。
 
 ## 核心功能
 
@@ -109,7 +109,7 @@ npm run dev        # 后端 127.0.0.1:7717 + 前端 localhost:5173
 | `npm run dist:win` | 打包 Windows 安装包（含产物自检与真实启动冒烟） |
 
 > [!NOTE]
-> 打包会把本机 `node_modules` 中的 `better-sqlite3` 切到 Electron ABI；继续开发前运行 `npm rebuild better-sqlite3`（或 `node scripts/check-abi.mjs --fix`）恢复 Node ABI。完整脚本说明见 [技术文档 · 脚本](docs/technical.md#脚本)。
+> 打包会把本机 `node_modules` 中的 `better-sqlite3` 切到 Electron ABI；继续开发前运行 `npm rebuild better-sqlite3`（或 `node scripts/check-abi.mjs --fix`）恢复 Node ABI。完整脚本说明见 [技术文档 · 脚本](docs/technical.md#7-脚本)。
 
 ## 文档
 
@@ -151,7 +151,7 @@ Fastify (packages/server)
 磁盘（真相） + SQLite（索引）
 ```
 
-- 依赖方向单向：`web → shared`、`server → shared`，`shared` 不依赖任何包。
+- 依赖方向单向：`web → shared`、`server → shared`，`shared` 只依赖 zod。
 - 桌面版由 `electron/main.cjs` 在进程内启动服务端，不依赖系统 Node；源码 / 浏览器版没有桌面外壳，直接访问本地服务。
 - 仓库共 350+ 个文件：服务端 18 个路由文件、34 个 core 模块、20 个迁移脚本；前端 21 个功能域；53 个测试文件 / 373 条单元与集成测试、8 条 e2e。完整统计见 [技术文档](docs/technical.md)。
 
