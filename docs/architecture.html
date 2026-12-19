@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ttFolio · 架构设计图 & 功能逻辑图</title>
+<style>
+  :root{
+    --ink:#1f2328; --muted:#59636e; --line:#d0d7de; --bg:#f6f8fa; --card:#fff;
+    --blue:#1677ff; --violet:#722ed1; --green:#1a7f37; --orange:#bc4c00; --cyan:#0e7490;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  header.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .logo{width:38px;height:38px;border-radius:10px;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;letter-spacing:.5px;flex:none}
+  h1{font-size:18px;margin:0;white-space:nowrap}
+  .meta{font-size:12px;color:var(--muted);margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tabs{display:flex;gap:6px;background:#eef1f4;padding:4px;border-radius:10px;flex:none}
+  .tab{border:0;background:transparent;padding:7px 18px;border-radius:8px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+  .tab.active{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  main{max-width:1360px;margin:0 auto;padding:18px 20px 40px}
+  .panel{display:none}
+  .panel.active{display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:#fff}
+  .dot{width:8px;height:8px;border-radius:50%}
+  .canvas{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 1px 2px rgba(31,35,40,.04);overflow-x:auto}
+  .canvas svg{display:block;width:100%;min-width:980px;height:auto}
+  svg text{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;fill:var(--ink)}
+  .t{font-size:13px}
+  .tb{font-size:13px;font-weight:700}
+  .h{font-size:15px;font-weight:700}
+  .s{font-size:11px;fill:var(--muted)}
+  .m{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;fill:#1f2328}
+  .bx{stroke-width:1.2}
+  .b-blue{fill:#e6f4ff;stroke:#91caff}
+  .b-violet{fill:#f3e8ff;stroke:#d3adf7}
+  .b-green{fill:#ecfdf3;stroke:#86efac}
+  .b-orange{fill:#fff7e6;stroke:#ffbb96}
+  .b-cyan{fill:#e0f7fa;stroke:#87e8de}
+  .b-amber{fill:#fffbe6;stroke:#ffe58f}
+  .b-white{fill:#fff;stroke:#d0d7de}
+  .layer{stroke-width:1.4}
+  .l-blue{fill:#f5f9ff;stroke:#91caff}
+  .l-violet{fill:#faf5ff;stroke:#d3adf7}
+  .l-green{fill:#f3fcf6;stroke:#86efac}
+  .l-orange{fill:#fffaf3;stroke:#ffbb96}
+  .l-amber{fill:#fffdf0;stroke:#ffe58f}
+  .l-gray{fill:#fafbfc;stroke:#d0d7de}
+  .ar{fill:none;stroke:#57606a;stroke-width:1.6}
+  .ar-blue{stroke:#1677ff}
+  .ar-violet{stroke:#722ed1}
+  .ar-green{stroke:#1a7f37}
+  .halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+  .c-web{fill:#e6f4ff;stroke:#91caff}
+  .c-srv{fill:#f0fdf4;stroke:#86efac}
+  .c-store{fill:#fffbe6;stroke:#ffe58f}
+  .c-el{fill:#fff7e6;stroke:#ffbb96}
+  .c-sse{fill:#f3e8ff;stroke:#d3adf7}
+  .c-cyan{fill:#e0f7fa;stroke:#87e8de}
+  .c-note{fill:#fff;stroke:#d0d7de}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h4{margin:0 0 8px;font-size:14px}
+  .card ol,.card ul{margin:0;padding-left:18px}
+  .card li{margin:3px 0;font-size:12.5px}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:12.5px;align-items:start}
+  .kv b{font-weight:600;white-space:nowrap}
+  code{font-family:"Cascadia Code",Consolas,monospace;font-size:12px;background:#f0f2f5;padding:1px 5px;border-radius:4px}
+  .strip{margin-top:12px;background:#fff;border:1px dashed var(--line);border-radius:12px;padding:12px 16px;font-size:12.5px}
+  .strip strong{display:block;margin-bottom:4px}
+  .pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+  .step{background:#f6f8fa;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px}
+  .arrw{color:var(--muted)}
+  .flow{margin-top:18px}
+  .flow h3{margin:0 0 2px;font-size:15px}
+  .flow .desc{margin:0 0 8px;color:var(--muted);font-size:12px}
+  .sec-title{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px}
+  .sec-title h2{margin:0;font-size:16px}
+  .sec-title span{color:var(--muted);font-size:12px}
+  footer{max-width:1360px;margin:0 auto;padding:0 20px 30px;color:var(--muted);font-size:12px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}.meta{display:none}}
+  @media print{header.top{position:static}.tabs{display:none}.panel{display:block!important}.canvas{overflow:visible;box-shadow:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="logo">tt</span>
+    <div>
+      <h1>ttFolio 架构设计图 &amp; 功能逻辑图</h1>
+      <p class="meta">v0.8.4 · 本地项目文件管理台 · 依据仓库当前 main 的代码与对外文档绘制 · 2026-12-19</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="arch" role="tab">架构设计图</button>
+    <button class="tab" data-tab="flow" role="tab">功能逻辑图</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ============================== 架构设计图 ============================== -->
+<section id="arch" class="panel active">
+  <div class="legend">
+    <span class="chip"><span class="dot" style="background:#91caff"></span>前端 SPA（packages/web）</span>
+    <span class="chip"><span class="dot" style="background:#d3adf7"></span>共享契约（packages/shared）</span>
+    <span class="chip"><span class="dot" style="background:#86efac"></span>服务端（packages/server）</span>
+    <span class="chip"><span class="dot" style="background:#ffbb96"></span>Electron 桌面外壳</span>
+    <span class="chip"><span class="dot" style="background:#ffe58f"></span>存储 / 用户磁盘</span>
+  </div>
+
+  <div class="canvas">
+  <svg viewBox="0 0 1320 1056" role="img" aria-label="ttFolio 架构设计图">
+    <defs>
+      <marker id="a-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker>
+      <marker id="a-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1677ff"/></marker>
+      <marker id="a-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#722ed1"/></marker>
+      <marker id="a-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker>
+    </defs>
+
+    <!-- 顶部参与者 -->
+    <rect x="100" y="14" width="340" height="56" rx="12" class="bx b-blue"/>
+    <text x="120" y="38" class="tb">用户（本机）</text>
+    <text x="120" y="56" class="s">桌面窗口 / 浏览器 · 键盘鼠标操作</text>
+
+    <rect x="560" y="14" width="330" height="56" rx="12" class="bx b-violet"/>
+    <text x="580" y="38" class="tb">外部 AI Agent</text>
+    <text x="580" y="56" class="s">token + x-ttfolio-actor 头 · 经既有 /api/* 读写</text>
+
+    <!-- ① Electron 外壳 -->
+    <rect x="60" y="96" width="1180" height="154" rx="14" class="layer l-orange"/>
+    <text x="78" y="120" class="h">① Electron 桌面外壳 · electron/（仅安装版；源码 / 浏览器版跳过本层）</text>
+
+    <rect x="76" y="132" width="330" height="102" rx="10" class="bx b-orange"/>
+    <text x="92" y="154" class="tb">main.cjs · 主进程</text>
+    <text x="92" y="172" class="s">· BrowserWindow + titleBarOverlay 44px</text>
+    <text x="92" y="188" class="s">· 单实例锁 · 运行时探测空闲端口</text>
+    <text x="92" y="204" class="s">· 进程内启动 Fastify（不 spawn 子进程）</text>
+    <text x="92" y="220" class="s">· 托盘 / 窗口状态 / 崩溃兜底 / 更新检查 / 对话框桥</text>
+
+    <rect x="418" y="132" width="210" height="102" rx="10" class="bx b-orange"/>
+    <text x="434" y="154" class="tb">preload.cjs</text>
+    <text x="434" y="172" class="s">contextBridge 最小暴露：</text>
+    <text x="434" y="188" class="m">ttfolioNative</text>
+    <text x="434" y="204" class="s">setTheme · thumbDecode</text>
+    <text x="434" y="220" class="s">getPathForFile（拖拽登记）</text>
+
+    <rect x="640" y="132" width="304" height="102" rx="10" class="bx b-orange"/>
+    <text x="656" y="154" class="tb">原生能力（IPC 通道）</text>
+    <text x="656" y="172" class="m">tt:term-* → node-pty 终端</text>
+    <text x="656" y="188" class="m">tt:embed-* → koffi 窗口寄宿</text>
+    <text x="656" y="204" class="m">tt:thumb-decode → nativeImage 解码</text>
+    <text x="656" y="220" class="m">tt:copy-image / tt:theme-changed</text>
+
+    <rect x="956" y="132" width="268" height="102" rx="10" class="bx b-orange"/>
+    <text x="972" y="154" class="tb">embed-host.cjs · 窗口寄宿</text>
+    <text x="972" y="172" class="s">Win32 顶层归属窗口（WS_POPUP）</text>
+    <text x="972" y="188" class="s">koffi 直调 Win32 API · DPI 成对切换</text>
+    <text x="972" y="204" class="s">矩形随宿主移动 / 缩放同步</text>
+    <text x="972" y="220" class="s">浮层守卫：隐藏 + 海报（DComp 之上）</text>
+
+    <!-- ② 前端 SPA -->
+    <rect x="60" y="272" width="1180" height="196" rx="14" class="layer l-blue"/>
+    <text x="78" y="296" class="h">② 前端 SPA · packages/web（React · Vite · antd 5 · zustand · TanStack Query/Virtual · CodeMirror 6 · xterm · dnd-kit）</text>
+
+    <rect x="76" y="308" width="1148" height="32" rx="8" class="bx b-white"/>
+    <text x="90" y="329" class="m">app/   App.tsx 外壳 · store.ts (zustand) · sse.ts 事件订阅 · tabRoutes 15 种标签路由 · settings 主题/偏好</text>
+
+    <rect x="76" y="346" width="1148" height="30" rx="8" class="bx b-white"/>
+    <text x="90" y="366" class="m">components/   TabBar · Sidebar · DomainRail · StatusBar · DetailPanel · PaneSplit · PathBar · ProjectBadge · StateView</text>
+
+    <rect x="76" y="382" width="220" height="78" rx="8" class="bx b-blue"/>
+    <text x="90" y="402" class="s" style="fill:#0958d9;font-weight:700">工作台</text>
+    <text x="90" y="420" class="m">workbench · project · onboarding</text>
+    <text x="90" y="438" class="s">登记/分析 · 集合/标签/视图</text>
+    <text x="90" y="452" class="s">KPI 统计 · 卡片墙 / 表格</text>
+
+    <rect x="308" y="382" width="220" height="78" rx="8" class="bx b-blue"/>
+    <text x="322" y="402" class="s" style="fill:#0958d9;font-weight:700">文件与文档</text>
+    <text x="322" y="420" class="m">files · docs · archives · search · command</text>
+    <text x="322" y="438" class="s">懒加载树 · 编辑/预览/冲突三选一</text>
+    <text x="322" y="452" class="s">Ctrl+K 三档搜索 · 文档 / 架构图</text>
+
+    <rect x="540" y="382" width="220" height="78" rx="8" class="bx b-violet"/>
+    <text x="554" y="402" class="s" style="fill:#531dab;font-weight:700">vibe coding 工位</text>
+    <text x="554" y="420" class="m">agent · git · terminal · embed</text>
+    <text x="554" y="436" class="m">compare · activity · todos</text>
+    <text x="554" y="452" class="s">变更流水 · 终端 · 窗口寄宿 · Git</text>
+
+    <rect x="772" y="382" width="220" height="78" rx="8" class="bx b-cyan"/>
+    <text x="786" y="402" class="s" style="fill:#0e7490;font-weight:700">媒体与改名</text>
+    <text x="786" y="420" class="m">media · rename · trash</text>
+    <text x="786" y="438" class="s">两级缩略图 · 主色 / 找相似</text>
+    <text x="786" y="452" class="s">批量重命名 · 回收站</text>
+
+    <rect x="1004" y="382" width="220" height="78" rx="8" class="bx b-orange"/>
+    <text x="1018" y="402" class="s" style="fill:#ad4e00;font-weight:700">系统</text>
+    <text x="1018" y="420" class="m">settings · profile · plugins</text>
+    <text x="1018" y="438" class="s">6 套主题 · 备份恢复 · 更新</text>
+    <text x="1018" y="452" class="s">个人主页 · 插件沙箱</text>
+
+    <!-- ③ 共享契约 -->
+    <rect x="60" y="486" width="1180" height="52" rx="12" class="layer l-violet"/>
+    <text x="78" y="507" class="h">③ 共享契约层 · packages/shared（前后端唯一契约，不依赖任何包）</text>
+    <text x="78" y="527" class="m">types.ts · schemas.ts (zod) · errors.ts 错误码枚举 · constants.ts · media.ts · semver.ts     依赖单向：web → shared，server → shared</text>
+
+    <!-- ④ 服务端 -->
+    <rect x="60" y="558" width="1180" height="340" rx="14" class="layer l-green"/>
+    <text x="78" y="582" class="h">④ 服务端 · packages/server（Fastify · better-sqlite3 · chokidar · zod · pino · node-pty）</text>
+
+    <rect x="76" y="596" width="760" height="286" rx="10" fill="#fff" stroke="#86efac" stroke-width="1.2"/>
+    <text x="90" y="618" class="tb">主服务 HTTP · 127.0.0.1:7717（桌面版运行时探测空闲端口）</text>
+    <text x="824" y="618" text-anchor="end" class="s">onRequest：token + Host/Origin 校验 · AsyncLocalStorage actor 身份</text>
+
+    <rect x="90" y="630" width="732" height="60" rx="8" class="bx b-green"/>
+    <text x="102" y="648" class="tb">routes/ · 17 域（zod 校验 → 守卫 → 业务 → 统一信封 { ok, data } | { ok:false, error }）</text>
+    <text x="102" y="665" class="m">fs · projects · git · docs · media · search · events(SSE) · changes · agent · contract</text>
+    <text x="102" y="681" class="m">archives · scan · stats · system · plugins · profile · misc</text>
+
+    <rect x="90" y="698" width="732" height="98" rx="8" fill="#fff" stroke="#86efac" stroke-width="1.1"/>
+    <text x="102" y="716" class="tb">core/ · 纯能力（无 HTTP 依赖）</text>
+    <text x="102" y="735" class="m">pathGuard 唯一路径关口 · fsx 原子写(temp+fsync+rename) · watcher(chokidar 500ms 聚合)</text>
+    <text x="102" y="752" class="m">analyzer 语言/技术栈/Git · search FTS5 · thumbs 两级缩略图 · trash 回收站 · git 子进程</text>
+    <text x="102" y="769" class="m">tasks 长任务(进度/取消/部分成功) · sse SseHub · changes 变更流水 · snapshots 基线</text>
+    <text x="102" y="786" class="m">plugins 沙箱 · backup(VACUUM INTO) · actor(AsyncLocalStorage) · sessionSummary · terminal</text>
+
+    <rect x="90" y="804" width="732" height="66" rx="8" class="bx b-amber"/>
+    <text x="102" y="822" class="tb">db/ · SQLite（better-sqlite3 · WAL）</text>
+    <text x="102" y="840" class="m">LibraryStore · migrations 0001~0021 只增不改 · repo/* 收口 SQL · repair 启动补列</text>
+    <text x="102" y="857" class="m">启动：integrity_check → 仅真损坏才改名自愈 → 迁移 → 路径失效检测</text>
+
+    <rect x="852" y="596" width="372" height="286" rx="10" fill="#fff" stroke="#86efac" stroke-width="1.2"/>
+    <text x="866" y="618" class="tb">只读内容服务 · :port+100（7817）</text>
+    <text x="866" y="644" class="m">GET /raw/:projectId/*</text>
+    <text x="880" y="660" class="s">原始文件 · HTTP Range 206（音视频拖动）· 补 MIME</text>
+    <text x="866" y="684" class="m">GET /thumbs/:projectId/:name</text>
+    <text x="880" y="700" class="s">缩略图 · 文件名白名单（防路径穿越）</text>
+    <text x="866" y="724" class="m">鉴权：x-ttfolio-token 或 x-ttfolio-ctoken</text>
+    <text x="880" y="740" class="s">项目级只读能力票 verifyContentTicket</text>
+    <text x="880" y="756" class="s">主 token 不能直接读项目文件</text>
+    <rect x="866" y="770" width="344" height="44" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+    <text x="880" y="788" class="tb">零写入口 · 全部只读</text>
+    <text x="880" y="804" class="s">项目目录原文 + 应用数据 thumbs 两处来源</text>
+    <text x="866" y="838" class="s">/api/content-token 由主服务签发能力票</text>
+    <text x="866" y="856" class="s">同源 token + Host 校验（与主服务一致）</text>
+
+    <!-- ⑤ 存储 -->
+    <rect x="60" y="914" width="560" height="126" rx="12" class="layer l-amber"/>
+    <text x="78" y="940" class="h">应用数据目录 · %APPDATA%\ttFolio（卸载不删数据）</text>
+    <text x="78" y="962" class="m">library.db (+wal/shm) · backups/ 每日整库快照 · trash/ 回收站</text>
+    <text x="78" y="980" class="s">thumbs/ 派生缩略图（可重建）· logs/ · runtime.json · token</text>
+    <text x="78" y="998" class="s">electron userData：prefs.json · window-state.json · renderer-crash.log</text>
+    <text x="78" y="1018" class="s">数据与程序分离：程序目录内不写任何用户数据</text>
+
+    <rect x="640" y="914" width="600" height="126" rx="12" fill="#fffdf2" stroke="#ffe58f" stroke-width="1.4"/>
+    <text x="658" y="940" class="h">被管理的项目目录 · 用户磁盘（磁盘是真相）</text>
+    <text x="658" y="962" class="s">只读扫描 / 浏览 / 搜索零写盘；写入 = 同目录临时文件 + fsync + rename 原子替换</text>
+    <text x="658" y="980" class="s">删除 = 移入回收站（可恢复）；路径一律经 pathGuard：危险段 → realpath → 白名单包含</text>
+    <text x="658" y="998" class="s">watcher（chokidar + awaitWriteFinish）监听外部变化 → 500ms 聚合 → SSE / 变更流水</text>
+    <text x="658" y="1018" class="s">git 子进程只做本地操作：status/diff/stage/commit/log/branch（不 push/pull · 不存凭据）</text>
+
+    <!-- 连线 -->
+    <line x1="270" y1="70" x2="270" y2="94" class="ar" marker-end="url(#a-grey)"/>
+    <line x1="270" y1="250" x2="270" y2="270" class="ar ar-blue" marker-start="url(#a-blue)" marker-end="url(#a-blue)"/>
+    <text x="282" y="265" class="s">loadURL 127.0.0.1:&lt;port&gt; · IPC ttfolioNative</text>
+
+    <path d="M 100 42 H 34 V 396 H 58" class="ar" stroke-dasharray="5 4" marker-end="url(#a-grey)"/>
+    <text x="28" y="330" class="s" transform="rotate(-90 28 330)">源码 / 浏览器版直达（无桌面外壳）</text>
+
+    <line x1="420" y1="468" x2="420" y2="556" class="ar ar-blue" marker-start="url(#a-blue)" marker-end="url(#a-blue)"/>
+    <text x="432" y="480" class="s">HTTP /api/* · SSE /api/events</text>
+
+    <line x1="150" y1="468" x2="150" y2="484" class="ar ar-blue" marker-end="url(#a-blue)"/>
+    <line x1="150" y1="556" x2="150" y2="540" class="ar ar-green" marker-end="url(#a-green)"/>
+    <text x="160" y="480" class="s">import</text>
+    <text x="160" y="553" class="s">import</text>
+
+    <path d="M 725 70 V 88 H 1298 V 650 H 1242" class="ar ar-violet" marker-end="url(#a-violet)"/>
+    <text x="740" y="83" class="s">外部 AI Agent：HTTP /api/* · 统一信封 · 发现入口 runtime.json → /api/agent/manifest</text>
+
+    <line x1="300" y1="898" x2="300" y2="912" class="ar ar-green" marker-start="url(#a-green)" marker-end="url(#a-green)"/>
+    <text x="310" y="909" class="s">SQLite · thumbs · backups · logs</text>
+
+    <line x1="760" y1="898" x2="760" y2="912" class="ar ar-green" marker-start="url(#a-green)" marker-end="url(#a-green)"/>
+    <text x="770" y="909" class="s">fsx 读写 · watcher 监听</text>
+
+    <line x1="1100" y1="898" x2="1100" y2="912" class="ar ar-green" marker-start="url(#a-green)" marker-end="url(#a-green)"/>
+    <text x="1110" y="909" class="s">/raw · /thumbs</text>
+  </svg>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h4>请求链路（一次 API 调用）</h4>
+      <ol>
+        <li>用户操作 → <code>web/src/lib/api.ts</code> 带 <code>x-ttfolio-token</code></li>
+        <li>Fastify <code>onRequest</code>：校验 token / Host / Origin；携合法 <code>x-ttfolio-actor</code> 时进入 agent 身份上下文（AsyncLocalStorage）</li>
+        <li><code>routes/*</code>：zod 校验入参 → 守卫（如 pathGuard）→ 调 <code>core/*</code> → <code>db/repo/*</code> 收口 SQL</li>
+        <li>返回统一信封 <code>{ ok:true, data }</code> 或 <code>{ ok:false, error:{ code, message, detail? } }</code></li>
+        <li>前端按错误码驱动提示；401 时 api 层广播「鉴权失效」由 App 层处理</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h4>事件链路（SSE 推送）</h4>
+      <ol>
+        <li>来源：chokidar 文件监听（500ms 聚合）、任务进度、索引状态、Git 信号（1s 去抖）</li>
+        <li><code>core/sse.ts</code> 的 SseHub → <code>GET /api/events</code></li>
+        <li>前端 <code>app/sse.ts</code> 订阅分发；文件树 <code>fs.changed</code> 约 400ms 防抖后重载展开目录</li>
+        <li>外部 Agent 改动另写 <code>change_event</code>（seq 递增），动态页按 <code>since=seq</code> 增量回读</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h4>端口、鉴权与两处真相</h4>
+      <div class="kv">
+        <b>主服务</b><span><code>127.0.0.1:7717</code>（桌面版运行时探测空闲端口）· API + SSE + 静态托管 web/dist</span>
+        <b>内容服务</b><span><code>127.0.0.1:port+100</code>（7817）· 只读 <code>/raw</code>（Range 206）与 <code>/thumbs</code>（文件名白名单）</span>
+        <b>鉴权</b><span>主服务：<code>x-ttfolio-token</code>（持久化于 <code>dataDir/token</code>）；项目文件读：<code>x-ttfolio-ctoken</code> 项目级能力票</span>
+        <b>应用数据</b><span><code>%APPDATA%\ttFolio\</code>：library.db、backups、trash、thumbs、logs、runtime.json、token —— 属于应用，可重建/可备份</span>
+        <b>用户磁盘</b><span>被登记的项目目录 —— 唯一真相层；只读扫描，写入走 fsx 原子替换，删除进应用数据里的回收站</span>
+      </div>
+    </div>
+    <div class="card">
+      <h4>五条贯穿设计的原则</h4>
+      <ul>
+        <li><b>磁盘是真相</b>：分析 / 浏览 / 搜索零写盘；写用户文件 = 同目录临时文件 + fsync + rename。</li>
+        <li><b>路径只有一个关口</b>：<code>core/pathGuard.ts</code>（危险段 → realpath → 白名单包含）；白名单根 = 已登记项目目录；禁用字符串 <code>startsWith</code> 判越界。</li>
+        <li><b>删除即回收站</b>：只移动位置、可恢复原路径；跨盘恢复退化为复制。</li>
+        <li><b>迁移只增不改</b>：<code>migrations/00XX_*.sql</code> 发布后不改；新列同时登记到 <code>repair.ts</code> 的 EXPECTED_COLUMNS。</li>
+        <li><b>错误码是契约</b>：<code>shared/errors.ts</code> 枚举前后端共用；新增错误码必须同步映射。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="strip">
+    <strong>开发与发布链路（工程侧）</strong>
+    <div class="pipe">
+      <span class="step">npm run dev（Fastify 7717 + Vite）</span><span class="arrw">→</span>
+      <span class="step">typecheck · lint(--max-warnings 0)</span><span class="arrw">→</span>
+      <span class="step">test（vitest 单测/集成）· test:e2e（Playwright 8 条）</span><span class="arrw">→</span>
+      <span class="step">build · build:server</span><span class="arrw">→</span>
+      <span class="step">check-abi --for=electron（Node 127 ↔ Electron 149）</span><span class="arrw">→</span>
+      <span class="step">electron-builder --win nsis</span><span class="arrw">→</span>
+      <span class="step">verify-dist-electron（真实启动冒烟 + 版本一致）</span><span class="arrw">→</span>
+      <span class="step">tag · Release（exe / blockmap / latest.yml）</span><span class="arrw">→</span>
+      <span class="step">npm rebuild better-sqlite3（恢复 Node ABI）</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 功能逻辑图 ============================== -->
+<section id="flow" class="panel">
+  <div class="legend">
+    <span class="chip"><span class="dot" style="background:#91caff"></span>前端交互</span>
+    <span class="chip"><span class="dot" style="background:#86efac"></span>服务端 / 路由 / 核心能力</span>
+    <span class="chip"><span class="dot" style="background:#ffe58f"></span>存储 / 落盘</span>
+    <span class="chip"><span class="dot" style="background:#ffbb96"></span>Electron 主进程</span>
+    <span class="chip"><span class="dot" style="background:#d3adf7"></span>异步 / SSE / 事件</span>
+  </div>
+
+  <!-- 功能地图 -->
+  <div class="sec-title"><h2>功能地图</h2><span>四个主场景 + 两个支撑域，共 21 个前端特性目录</span></div>
+  <div class="canvas">
+  <svg viewBox="0 0 1320 640" role="img" aria-label="ttFolio 功能地图">
+    <defs>
+      <linearGradient id="mg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#1677ff"/><stop offset="1" stop-color="#0958d9"/>
+      </linearGradient>
+    </defs>
+
+    <!-- 连接线 -->
+    <path d="M 500 294 C 445 294 445 104 390 104" fill="none" stroke="#1677ff" stroke-width="2.2"/>
+    <path d="M 500 320 H 390" fill="none" stroke="#0e7490" stroke-width="2.2"/>
+    <path d="M 500 348 C 445 348 445 536 390 536" fill="none" stroke="#722ed1" stroke-width="2.2"/>
+    <path d="M 820 294 C 875 294 875 104 930 104" fill="none" stroke="#0891b2" stroke-width="2.2"/>
+    <path d="M 820 320 H 930" fill="none" stroke="#1a7f37" stroke-width="2.2"/>
+    <path d="M 820 348 C 875 348 875 536 930 536" fill="none" stroke="#d46b08" stroke-width="2.2"/>
+
+    <!-- 中心 -->
+    <rect x="500" y="262" width="320" height="116" rx="18" fill="url(#mg)"/>
+    <text x="660" y="300" text-anchor="middle" style="fill:#fff;font-size:20px;font-weight:700">ttFolio 0.8.4</text>
+    <text x="660" y="326" text-anchor="middle" style="fill:#e6f4ff;font-size:13px;font-weight:600">本地项目文件管理台</text>
+    <text x="660" y="348" text-anchor="middle" style="fill:#cfe4ff;font-size:11px">把硬盘上的项目文件夹放回同一个界面里管</text>
+
+    <!-- ① -->
+    <rect x="30" y="16" width="360" height="176" rx="12" fill="#fff" stroke="#1677ff" stroke-width="1.5"/>
+    <circle cx="54" cy="46" r="13" fill="#1677ff"/><text x="54" y="50" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">1</text>
+    <text x="76" y="51" class="tb">工作台与项目</text>
+    <text x="46" y="78" class="s">· 登记：粘贴路径 / 文件夹对话框 / 父目录批量扫描预览</text>
+    <text x="46" y="98" class="s">· 自动分析：类型 · 语言占比（Linguist 口径）· 技术栈 · Git 摘要</text>
+    <text x="46" y="118" class="s">· 集合（可嵌套）· 标签 · 自定义视图 · 卡片墙 / 表格</text>
+    <text x="46" y="138" class="s">· KPI 总览 · 聚合语言构成 · 跨项目最近提交</text>
+    <text x="46" y="158" class="s">· 失效项目一键重新定位 · 回收站</text>
+    <text x="46" y="178" class="s">· 待办清单 · 首次使用引导</text>
+
+    <!-- ② -->
+    <rect x="30" y="232" width="360" height="176" rx="12" fill="#fff" stroke="#0e7490" stroke-width="1.5"/>
+    <circle cx="54" cy="262" r="13" fill="#0e7490"/><text x="54" y="266" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">2</text>
+    <text x="76" y="267" class="tb">文件与文档</text>
+    <text x="46" y="294" class="s">· 懒加载文件树 · CodeMirror 6 · 图片 / PDF / Office 预览</text>
+    <text x="46" y="314" class="s">· 保存冲突三选一 · 草稿保护 · 编码 / 换行原样保持</text>
+    <text x="46" y="334" class="s">· 复制 / 移动 / 重命名 / 复制路径 / 资源管理器定位</text>
+    <text x="46" y="354" class="s">· 删除一律进回收站，可恢复原路径</text>
+    <text x="46" y="374" class="s">· Ctrl+K 三档搜索（项目 / 文件名 / FTS5 内容）</text>
+    <text x="46" y="394" class="s">· 文档库 · 架构图预览（只读端口 + iframe 沙箱）</text>
+
+    <!-- ③ -->
+    <rect x="30" y="448" width="360" height="176" rx="12" fill="#fff" stroke="#722ed1" stroke-width="1.5"/>
+    <circle cx="54" cy="478" r="13" fill="#722ed1"/><text x="54" y="482" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">3</text>
+    <text x="76" y="483" class="tb">vibe coding 工位</text>
+    <text x="46" y="510" class="s">· 动态页：burst 归组每轮改动，来源徽标三色</text>
+    <text x="46" y="530" class="s">· agent / 本应用 / 外部改动，谁动的看得见</text>
+    <text x="46" y="550" class="s">· 当前内容 ↔ Git HEAD 基线差异</text>
+    <text x="46" y="570" class="s">· 集成终端：多标签独立 shell · 路径可点击直达</text>
+    <text x="46" y="590" class="s">· 窗口寄宿：Cursor / VS Code / 浏览器嵌成标签</text>
+    <text x="46" y="610" class="s">· Git：status / diff / stage / commit / branch · 文件对比</text>
+
+    <!-- ④ -->
+    <rect x="930" y="16" width="360" height="176" rx="12" fill="#fff" stroke="#0891b2" stroke-width="1.5"/>
+    <circle cx="954" cy="46" r="13" fill="#0891b2"/><text x="954" y="50" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">4</text>
+    <text x="976" y="51" class="tb">媒体素材</text>
+    <text x="946" y="78" class="s">· 扫描项目内图片 / 音频 / 视频建立索引</text>
+    <text x="946" y="98" class="s">· 两级缩略图：640 网格 / 1920 灯箱</text>
+    <text x="946" y="118" class="s">· 12 色主色筛选</text>
+    <text x="946" y="138" class="s">· 找相似：感知哈希汉明距离 ≤ 10</text>
+    <text x="946" y="158" class="s">· 灯箱 / 复制图片 / 右键菜单 7 项</text>
+    <text x="946" y="178" class="s">· 只读安全：派生数据只写应用数据目录</text>
+
+    <!-- ⑤ -->
+    <rect x="930" y="232" width="360" height="176" rx="12" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>
+    <circle cx="954" cy="262" r="13" fill="#1a7f37"/><text x="954" y="266" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">5</text>
+    <text x="976" y="267" class="tb">批量重命名</text>
+    <text x="946" y="294" class="s">· 文件 / 文件夹两种模式 · 整表直接改</text>
+    <text x="946" y="314" class="s">· 规则条：替换 · 序号（起始 / 位数）· 重置</text>
+    <text x="946" y="334" class="s">· 九类冲突预检，行内标红，有冲突禁止提交</text>
+    <text x="946" y="354" class="s">· 分块 200 条执行 · 进度 · 可取消</text>
+    <text x="946" y="374" class="s">· 循环依赖自动借临时名中转</text>
+    <text x="946" y="394" class="s">· 会话内撤销 · 缩略图 / 索引 / 搜索联动更新</text>
+
+    <!-- ⑥ -->
+    <rect x="930" y="448" width="360" height="176" rx="12" fill="#fff" stroke="#d46b08" stroke-width="1.5"/>
+    <circle cx="954" cy="478" r="13" fill="#d46b08"/><text x="954" y="482" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">6</text>
+    <text x="976" y="483" class="tb">系统与扩展</text>
+    <text x="946" y="510" class="s">· 设置：忽略规则 · 扫描 · 监听三态 · 备份恢复</text>
+    <text x="946" y="530" class="s">· 6 套主题：浅 / 深 / 电红 / 赛博 / 手绘 / 跟随系统</text>
+    <text x="946" y="550" class="s">· 标题栏窗控配色同步（titleBarOverlay）</text>
+    <text x="946" y="570" class="s">· 个人主页：用户名 · 头像</text>
+    <text x="946" y="590" class="s">· 插件：安装 / 启停 / 命令贡献 / 沙箱运行</text>
+    <text x="946" y="610" class="s">· 检查更新 · 健康检查 / 诊断 · 设置导出</text>
+  </svg>
+  </div>
+
+  <!-- 流程 1 -->
+  <div class="flow">
+    <h3>流程 1 · 登记项目 → 异步分析 → 建索引</h3>
+    <p class="desc">登记一次后，文件树、媒体库、搜索索引、卡片摘要都从这次分析里长出来。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 216" role="img" aria-label="登记与分析流程">
+      <defs><marker id="f1-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+      <rect x="40" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="54" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB · 添加入口</text>
+      <text x="54" y="58" class="tb">登记项目</text>
+      <text x="54" y="78" class="s">粘贴路径 · 文件夹对话框</text>
+      <text x="54" y="94" class="s">父目录批量扫描预览</text>
+      <text x="54" y="110" class="s">集合 / 视图 / 标签</text>
+      <line x1="224" y1="76" x2="264" y2="76" class="ar" marker-end="url(#f1-arr)"/>
+
+      <rect x="272" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="286" y="38" class="s" style="fill:#1a7f37;font-weight:700">API · 主服务</text>
+      <text x="286" y="58" class="tb">POST /api/projects</text>
+      <text x="286" y="78" class="s">校验路径 · 盘符根二次确认</text>
+      <text x="286" y="94" class="s">写库 rev（乐观锁）</text>
+      <text x="286" y="110" class="s">返回 projectId</text>
+      <line x1="456" y1="76" x2="496" y2="76" class="ar" marker-end="url(#f1-arr)"/>
+
+      <rect x="504" y="20" width="180" height="112" rx="12" class="bx c-sse"/>
+      <text x="518" y="38" class="s" style="fill:#531dab;font-weight:700">ASYNC · 任务</text>
+      <text x="518" y="58" class="tb">TaskManager</text>
+      <text x="518" y="78" class="s">异步任务 · SSE 推进度</text>
+      <text x="518" y="94" class="s">可取消 · 部分成功状态</text>
+      <text x="518" y="110" class="s">不阻塞 HTTP 请求</text>
+      <line x1="688" y1="76" x2="728" y2="76" class="ar" marker-end="url(#f1-arr)"/>
+
+      <rect x="736" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="750" y="38" class="s" style="fill:#1a7f37;font-weight:700">CORE</text>
+      <text x="750" y="58" class="tb">analyzer</text>
+      <text x="750" y="78" class="s">遍历 + 忽略规则</text>
+      <text x="750" y="94" class="s">上限 20 万文件</text>
+      <text x="750" y="110" class="s">跳过 node_modules / .git</text>
+      <line x1="920" y1="76" x2="960" y2="76" class="ar" marker-end="url(#f1-arr)"/>
+
+      <rect x="968" y="20" width="180" height="112" rx="12" class="bx c-store"/>
+      <text x="982" y="38" class="s" style="fill:#ad6800;font-weight:700">DB · 索引</text>
+      <text x="982" y="58" class="tb">回填索引</text>
+      <text x="982" y="78" class="s">语言占比 · 技术栈 · Git</text>
+      <text x="982" y="94" class="s">media_files · FTS5 索引</text>
+      <text x="982" y="110" class="s">project.analyzed 事件</text>
+      <line x1="1152" y1="76" x2="1192" y2="76" class="ar" marker-end="url(#f1-arr)"/>
+
+      <rect x="1200" y="20" width="80" height="112" rx="12" class="bx c-web"/>
+      <text x="1214" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="1214" y="58" class="tb">卡片</text>
+      <text x="1214" y="78" class="s">SSE 驱动</text>
+      <text x="1214" y="94" class="s">即时可见</text>
+      <text x="1214" y="110" class="s">启 watcher</text>
+
+      <rect x="40" y="152" width="1240" height="48" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="56" y="172" class="s"><tspan style="font-weight:700;fill:#1f2328">失败分支：</tspan>路径不可访问 → 卡片标红 + 一键重新定位；扫描超 20 万 → 标记「部分」并提示登记更具体的子目录；老项目需点一次「重新分析」才刷新语言/素材库判定。</text>
+      <text x="56" y="190" class="s">登记完成后按 watch_mode（全局默认关 + 项目三态 follow / on / off）决定是否为该项目启动 chokidar 监听。</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 2 -->
+  <div class="flow">
+    <h3>流程 2 · 浏览 → 编辑 → 保存（冲突三选一 + 原子写）</h3>
+    <p class="desc">磁盘是真相：读不写盘，写必原子；外部改动与自己的保存通过自写抑制区分。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 216" role="img" aria-label="文件编辑保存流程">
+      <defs><marker id="f2-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+      <rect x="40" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="54" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="54" y="58" class="tb">文件树</text>
+      <text x="54" y="78" class="s">GET /api/fs/tree · 懒加载</text>
+      <text x="54" y="94" class="s">模块级缓存 30s TTL</text>
+      <text x="54" y="110" class="s">超 200 条跳过逐条 stat</text>
+      <line x1="224" y1="76" x2="264" y2="76" class="ar" marker-end="url(#f2-arr)"/>
+
+      <rect x="272" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="286" y="38" class="s" style="fill:#1a7f37;font-weight:700">API</text>
+      <text x="286" y="58" class="tb">打开文件</text>
+      <text x="286" y="78" class="s">GET /api/fs/file</text>
+      <text x="286" y="94" class="s">编码嗅探 UTF-8 / BOM / 16 / GBK</text>
+      <text x="286" y="110" class="s">CRLF / LF 原样保持</text>
+      <line x1="456" y1="76" x2="496" y2="76" class="ar" marker-end="url(#f2-arr)"/>
+
+      <rect x="504" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="518" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="518" y="58" class="tb">编辑 · 草稿</text>
+      <text x="518" y="78" class="s">CodeMirror 6 · 多标签</text>
+      <text x="518" y="94" class="s">草稿 PUT /api/drafts</text>
+      <text x="518" y="110" class="s">未保存离开提示</text>
+      <line x1="688" y1="76" x2="728" y2="76" class="ar" marker-end="url(#f2-arr)"/>
+
+      <rect x="736" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="750" y="38" class="s" style="fill:#1a7f37;font-weight:700">API · 校验</text>
+      <text x="750" y="58" class="tb">保存</text>
+      <text x="750" y="78" class="s">PUT /api/docs/content</text>
+      <text x="750" y="94" class="s">hash · size · mtime 三元组</text>
+      <text x="750" y="110" class="s">冲突 → 409 三选一</text>
+      <line x1="920" y1="76" x2="960" y2="76" class="ar" marker-end="url(#f2-arr)"/>
+
+      <rect x="968" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="982" y="38" class="s" style="fill:#1a7f37;font-weight:700">CORE</text>
+      <text x="982" y="58" class="tb">原子写</text>
+      <text x="982" y="78" class="s">同目录临时文件</text>
+      <text x="982" y="94" class="s">fsync + rename</text>
+      <text x="982" y="110" class="s">审计日志 + 变更流水</text>
+      <line x1="1152" y1="76" x2="1192" y2="76" class="ar" marker-end="url(#f2-arr)"/>
+
+      <rect x="1200" y="20" width="80" height="112" rx="12" class="bx c-sse"/>
+      <text x="1214" y="38" class="s" style="fill:#531dab;font-weight:700">SSE</text>
+      <text x="1214" y="58" class="tb">联动</text>
+      <text x="1214" y="78" class="s">自写抑制</text>
+      <text x="1214" y="94" class="s">400ms 防抖</text>
+      <text x="1214" y="110" class="s">重载目录</text>
+
+      <rect x="40" y="152" width="1240" height="48" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="56" y="172" class="s"><tspan style="font-weight:700;fill:#1f2328">冲突三选一：</tspan>以磁盘版本为准重载 / 强制覆盖 / 保留当前草稿。写入只经 <tspan style="font-family:monospace">fsx</tspan>，禁止在 core/ 之外裸调 <tspan style="font-family:monospace">fs.writeFile</tspan>。</text>
+      <text x="56" y="190" class="s">watcher 自写抑制（isSelfWrite）→ 本应用的保存不会被当作外部改动；保存后写 change_event（actor = 本应用）。</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 3 -->
+  <div class="flow">
+    <h3>流程 3 · 动态页 · 变更流水（agent / 本应用 / 外部）</h3>
+    <p class="desc">「AI 刚才到底改了什么」的完整链路：谁写的 → 监听到 → 落流水 → 推送 → burst 归组 → 看内容或 diff。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 252" role="img" aria-label="变更流水流程">
+      <defs><marker id="f3-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+
+      <rect x="30" y="20" width="210" height="56" rx="10" class="bx c-sse"/>
+      <text x="44" y="38" class="s" style="fill:#531dab;font-weight:700">来源 1 · AGENT</text>
+      <text x="44" y="55" class="tb">agent 写文件</text>
+      <text x="44" y="69" class="s">token + x-ttfolio-actor · 走既有业务接口</text>
+
+      <rect x="30" y="92" width="210" height="56" rx="10" class="bx c-web"/>
+      <text x="44" y="110" class="s" style="fill:#0958d9;font-weight:700">来源 2 · 本应用</text>
+      <text x="44" y="127" class="tb">应用内写入</text>
+      <text x="44" y="141" class="s">fsx 自写标记 · isSelfWrite 识别</text>
+
+      <rect x="30" y="164" width="210" height="56" rx="10" class="bx c-el"/>
+      <text x="44" y="182" class="s" style="fill:#ad4e00;font-weight:700">来源 3 · 外部</text>
+      <text x="44" y="199" class="tb">外部程序写</text>
+      <text x="44" y="213" class="s">编辑器 / 终端 / 其他工具</text>
+
+      <path d="M 242 48 C 262 48 260 112 278 112" class="ar" marker-end="url(#f3-arr)"/>
+      <path d="M 242 120 H 278" class="ar" marker-end="url(#f3-arr)"/>
+      <path d="M 242 192 C 262 192 260 128 278 128" class="ar" marker-end="url(#f3-arr)"/>
+
+      <rect x="282" y="66" width="200" height="112" rx="12" class="bx c-srv"/>
+      <text x="296" y="84" class="s" style="fill:#1a7f37;font-weight:700">WATCHER</text>
+      <text x="296" y="104" class="tb">watcher · chokidar</text>
+      <text x="296" y="124" class="s">awaitWriteFinish · 500ms 聚合</text>
+      <text x="296" y="140" class="s">自写抑制 · Git 信号 1s 去抖</text>
+      <text x="296" y="156" class="s">忽略规则 · 按项目开关</text>
+      <text x="296" y="172" class="s">写缓存 + 通知下游</text>
+      <line x1="486" y1="122" x2="518" y2="122" class="ar" marker-end="url(#f3-arr)"/>
+
+      <rect x="522" y="66" width="200" height="112" rx="12" class="bx c-store"/>
+      <text x="536" y="84" class="s" style="fill:#ad6800;font-weight:700">DB · 流水</text>
+      <text x="536" y="104" class="tb">ChangeTracker</text>
+      <text x="536" y="124" class="s">change_event(seq, project)</text>
+      <text x="536" y="140" class="s">paths · actor · kind ·</text>
+      <text x="536" y="156" class="s">保留 7 天 · 增量回读</text>
+      <text x="536" y="172" class="s">actor 过滤口径与活动页一致</text>
+      <line x1="726" y1="122" x2="758" y2="122" class="ar" marker-end="url(#f3-arr)"/>
+
+      <rect x="762" y="66" width="200" height="112" rx="12" class="bx c-sse"/>
+      <text x="776" y="84" class="s" style="fill:#531dab;font-weight:700">SSE</text>
+      <text x="776" y="104" class="tb">SseHub 推送</text>
+      <text x="776" y="124" class="s">GET /api/events</text>
+      <text x="776" y="140" class="s">fi:fs.changed / git.changed</text>
+      <text x="776" y="156" class="s">任务进度 / 索引状态</text>
+      <text x="776" y="172" class="s">GET /api/changes?since=seq</text>
+      <line x1="966" y1="122" x2="998" y2="122" class="ar" marker-end="url(#f3-arr)"/>
+
+      <rect x="1002" y="66" width="288" height="112" rx="12" class="bx c-web"/>
+      <text x="1016" y="84" class="s" style="fill:#0958d9;font-weight:700">WEB · 动态页</text>
+      <text x="1016" y="104" class="tb">AgentLiveTab</text>
+      <text x="1016" y="124" class="s">· 按时间归成 burst（每轮改动）</text>
+      <text x="1016" y="140" class="s">· 逐条创建 / 修改 / 删除 + 来源徽标</text>
+      <text x="1016" y="156" class="s">· 点开看当前内容 或 与 Git HEAD diff</text>
+      <text x="1016" y="172" class="s">· 监听关闭时告警 + 一键开启</text>
+
+      <rect x="30" y="204" width="1260" height="34" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="46" y="225" class="s"><tspan style="font-weight:700;fill:#1f2328">监听三态：</tspan>全局默认关；项目 <tspan style="font-family:monospace">watch_mode</tspan> = follow（跟随全局）/ on（强制开）/ off（强制关）。409 REV_CONFLICT 自动取最新 rev 重试一次；写入时若监听未开，<tspan style="font-family:monospace">change_event</tspan> 为空，动态页显式提示原因。</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 4 -->
+  <div class="flow">
+    <h3>流程 4 · 媒体库 · 两级缩略图 · 主色与找相似</h3>
+    <p class="desc">媒体索引在应用数据目录，原始素材只在项目目录；派生数据单写者永远是服务端。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 216" role="img" aria-label="媒体库流程">
+      <defs><marker id="f4-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+      <rect x="40" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="54" y="38" class="s" style="fill:#1a7f37;font-weight:700">CORE</text>
+      <text x="54" y="58" class="tb">扫描索引</text>
+      <text x="54" y="78" class="s">图片 / 音频 / 视频</text>
+      <text x="54" y="94" class="s">写入 media_files 表</text>
+      <text x="54" y="110" class="s">只读扫描项目目录</text>
+      <line x1="224" y1="76" x2="264" y2="76" class="ar" marker-end="url(#f4-arr)"/>
+
+      <rect x="272" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="286" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="286" y="58" class="tb">缩略图队列</text>
+      <text x="286" y="78" class="s">两级：g=640 网格</text>
+      <text x="286" y="94" class="s">p=1920 灯箱（WebP）</text>
+      <text x="286" y="110" class="s">useThumbQueue 限流回填</text>
+      <line x1="456" y1="76" x2="496" y2="76" class="ar" marker-end="url(#f4-arr)"/>
+
+      <rect x="504" y="20" width="180" height="112" rx="12" class="bx c-el"/>
+      <text x="518" y="38" class="s" style="fill:#ad4e00;font-weight:700">NATIVE · 可选</text>
+      <text x="518" y="58" class="tb">解码</text>
+      <text x="518" y="78" class="s">桌面 tt:thumb-decode</text>
+      <text x="518" y="94" class="s">主进程 nativeImage 快速路</text>
+      <text x="518" y="110" class="s">服务端生成回退</text>
+      <line x1="688" y1="76" x2="728" y2="76" class="ar" marker-end="url(#f4-arr)"/>
+
+      <rect x="736" y="20" width="180" height="112" rx="12" class="bx c-store"/>
+      <text x="750" y="38" class="s" style="fill:#ad6800;font-weight:700">STORE · 单写者</text>
+      <text x="750" y="58" class="tb">落盘</text>
+      <text x="750" y="78" class="s">POST /api/media/…/thumb/:tier</text>
+      <text x="750" y="94" class="s">只写 %APPDATA%/thumbs</text>
+      <text x="750" y="110" class="s">配额 enforceQuota · 统计</text>
+      <line x1="920" y1="76" x2="960" y2="76" class="ar" marker-end="url(#f4-arr)"/>
+
+      <rect x="968" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="982" y="38" class="s" style="fill:#1a7f37;font-weight:700">API · 只读内容端口</text>
+      <text x="982" y="58" class="tb">读取</text>
+      <text x="982" y="78" class="s">/thumbs/:id/:name 白名单</text>
+      <text x="982" y="94" class="s">/raw/:id/* → 206 Range</text>
+      <text x="982" y="110" class="s">ctoken 项目级能力票</text>
+      <line x1="1152" y1="76" x2="1192" y2="76" class="ar" marker-end="url(#f4-arr)"/>
+
+      <rect x="1200" y="20" width="80" height="112" rx="12" class="bx c-web"/>
+      <text x="1214" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="1214" y="58" class="tb">筛选</text>
+      <text x="1214" y="78" class="s">12 色主色</text>
+      <text x="1214" y="94" class="s">pHash 相似</text>
+      <text x="1214" y="110" class="s">灯箱 / 右键</text>
+
+      <rect x="40" y="152" width="1240" height="48" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="56" y="172" class="s"><tspan style="font-weight:700;fill:#1f2328">只读安全：</tspan>缩略图与派生数据只写应用数据目录，绝不落进项目目录；媒体页只读项目。</text>
+      <text x="56" y="190" class="s">找相似 = 感知哈希汉明距离 ≤ 10（卡片显示 d=距离）；仅当缩略图 status=failed 才回退原图，idle/loading 保持加载态，避免大目录拉上千张原图。</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 5 -->
+  <div class="flow">
+    <h3>流程 5 · 批量重命名（预检 → 分块执行 → 联动 → 会话内撤销）</h3>
+    <p class="desc">先预览、再预检、最后才动磁盘；九类冲突任一存在就不允许提交。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 216" role="img" aria-label="批量重命名流程">
+      <defs><marker id="f5-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+      <rect x="40" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="54" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB · RenamePage</text>
+      <text x="54" y="58" class="tb">整表列出</text>
+      <text x="54" y="78" class="s">选目录（文件 / 文件夹）</text>
+      <text x="54" y="94" class="s">POST /api/fs/entries</text>
+      <text x="54" y="110" class="s">扩展名固定在右侧</text>
+      <line x1="224" y1="76" x2="264" y2="76" class="ar" marker-end="url(#f5-arr)"/>
+
+      <rect x="272" y="20" width="180" height="112" rx="12" class="bx c-web"/>
+      <text x="286" y="38" class="s" style="fill:#0958d9;font-weight:700">WEB</text>
+      <text x="286" y="58" class="tb">编辑新名</text>
+      <text x="286" y="78" class="s">逐行直接改</text>
+      <text x="286" y="94" class="s">规则条：替换 / 序号</text>
+      <text x="286" y="110" class="s">（起始 / 位数）· 重置 · 预览</text>
+      <line x1="456" y1="76" x2="496" y2="76" class="ar" marker-end="url(#f5-arr)"/>
+
+      <rect x="504" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="518" y="38" class="s" style="fill:#1a7f37;font-weight:700">GATE · 预检</text>
+      <text x="518" y="58" class="tb">九类冲突预检</text>
+      <text x="518" y="78" class="s">已存在 · 组内撞名 · 非法字符</text>
+      <text x="518" y="94" class="s">保留名 · 尾空格点 · 空名</text>
+      <text x="518" y="110" class="s">超长 · 仅大小写 · 无权限</text>
+      <line x1="688" y1="76" x2="728" y2="76" class="ar" marker-end="url(#f5-arr)"/>
+
+      <rect x="736" y="20" width="180" height="112" rx="12" class="bx c-store"/>
+      <text x="750" y="38" class="s" style="fill:#ad6800;font-weight:700">API</text>
+      <text x="750" y="58" class="tb">分块执行</text>
+      <text x="750" y="78" class="s">POST /api/fs/rename-batch</text>
+      <text x="750" y="94" class="s">每块 200 条 · 进度 · 取消</text>
+      <text x="750" y="110" class="s">循环依赖借临时名中转</text>
+      <line x1="920" y1="76" x2="960" y2="76" class="ar" marker-end="url(#f5-arr)"/>
+
+      <rect x="968" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="982" y="38" class="s" style="fill:#1a7f37;font-weight:700">CORE</text>
+      <text x="982" y="58" class="tb">联动更新</text>
+      <text x="982" y="78" class="s">缩略图 · 媒体索引</text>
+      <text x="982" y="94" class="s">最近打开 · 搜索索引</text>
+      <text x="982" y="110" class="s">改完不漏</text>
+      <line x1="1152" y1="76" x2="1192" y2="76" class="ar" marker-end="url(#f5-arr)"/>
+
+      <rect x="1200" y="20" width="80" height="112" rx="12" class="bx c-sse"/>
+      <text x="1214" y="38" class="s" style="fill:#531dab;font-weight:700">WEB</text>
+      <text x="1214" y="58" class="tb">撤销</text>
+      <text x="1214" y="78" class="s">…/undo</text>
+      <text x="1214" y="94" class="s">仅本次</text>
+      <text x="1214" y="110" class="s">会话有效</text>
+
+      <rect x="40" y="152" width="1240" height="48" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="56" y="172" class="s"><tspan style="font-weight:700;fill:#1f2328">门禁：</tspan>九类冲突行内标红并说明原因，有冲突不允许提交；确认前不动磁盘。正常单条改名走 /api/fs/rename，不经过批量接口。</text>
+      <text x="56" y="190" class="s">分块执行失败时逐条反馈：成功项保留，失败项列原因；撤销按反向操作执行，同样支持循环依赖（借临时名中转）。</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 6 -->
+  <div class="flow">
+    <h3>流程 6 · 工位三件套：Git / 集成终端 / 窗口寄宿</h3>
+    <p class="desc">三条并列的原生能力通道：Git 走服务端子进程，终端与窗口寄宿走 Electron 主进程 IPC。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 304" role="img" aria-label="工位三件套流程">
+      <defs><marker id="f6-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+
+      <!-- lane 1 -->
+      <rect x="40" y="16" width="280" height="76" rx="10" class="bx c-web"/>
+      <text x="54" y="34" class="s" style="fill:#0958d9;font-weight:700">GIT · WEB</text>
+      <text x="54" y="52" class="tb">GitTab / DiffView / CommitView</text>
+      <text x="54" y="70" class="s">工作区状态 · diff · 提交历史 · 分支切换</text>
+      <line x1="324" y1="54" x2="356" y2="54" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="364" y="16" width="280" height="76" rx="10" class="bx c-srv"/>
+      <text x="378" y="34" class="s" style="fill:#1a7f37;font-weight:700">API</text>
+      <text x="378" y="52" class="tb">/api/git/:projectId/*</text>
+      <text x="378" y="70" class="s">status · diff · stage · commit · log · branch</text>
+      <line x1="648" y1="54" x2="680" y2="54" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="688" y="16" width="280" height="76" rx="10" class="bx c-srv"/>
+      <text x="702" y="34" class="s" style="fill:#1a7f37;font-weight:700">CORE · 子进程</text>
+      <text x="702" y="52" class="tb">core/git.ts · git 子进程</text>
+      <text x="702" y="70" class="s">参数数组调用（禁拼接 shell）· 只做本地操作</text>
+      <line x1="972" y1="54" x2="1004" y2="54" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="1012" y="16" width="268" height="76" rx="10" class="bx c-note"/>
+      <text x="1026" y="34" class="s" style="fill:#57606a;font-weight:700">边界</text>
+      <text x="1026" y="52" class="tb">不做 push / pull · 不存凭据</text>
+      <text x="1026" y="70" class="s">缺 git 时 Git 页签不可用，其余功能正常</text>
+
+      <!-- lane 2 -->
+      <rect x="40" y="112" width="280" height="76" rx="10" class="bx c-web"/>
+      <text x="54" y="130" class="s" style="fill:#0958d9;font-weight:700">TERM · WEB</text>
+      <text x="54" y="148" class="tb">TerminalPanel（xterm.js）</text>
+      <text x="54" y="166" class="s">底部可开合 · 多标签独立 shell · 路径可点</text>
+      <line x1="324" y1="150" x2="356" y2="150" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="364" y="112" width="280" height="76" rx="10" class="bx c-el"/>
+      <text x="378" y="130" class="s" style="fill:#ad4e00;font-weight:700">PRELOAD · IPC</text>
+      <text x="378" y="148" class="tb">tt:term-create / write / resize / kill</text>
+      <text x="378" y="166" class="s">tt:term-shells 探测可用 shell</text>
+      <line x1="648" y1="150" x2="680" y2="150" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="688" y="112" width="280" height="76" rx="10" class="bx c-el"/>
+      <text x="702" y="130" class="s" style="fill:#ad4e00;font-weight:700">MAIN · node-pty</text>
+      <text x="702" y="148" class="tb">main.cjs 主进程 pty</text>
+      <text x="702" y="166" class="s">spawn 本机 shell · 关窗清理全部 pty</text>
+      <line x1="972" y1="150" x2="1004" y2="150" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="1012" y="112" width="268" height="76" rx="10" class="bx c-note"/>
+      <text x="1026" y="130" class="s" style="fill:#57606a;font-weight:700">形态差异</text>
+      <text x="1026" y="148" class="tb">浏览器版无原生终端</text>
+      <text x="1026" y="166" class="s">能力探测降级（无 ttfolioNative 桥）</text>
+
+      <!-- lane 3 -->
+      <rect x="40" y="208" width="280" height="76" rx="10" class="bx c-web"/>
+      <text x="54" y="226" class="s" style="fill:#0958d9;font-weight:700">EMBED · WEB</text>
+      <text x="54" y="244" class="tb">EmbedPanel</text>
+      <text x="54" y="262" class="s">把外部窗口嵌成标签页 · 浮层守卫海报</text>
+      <line x1="324" y1="246" x2="356" y2="246" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="364" y="208" width="280" height="76" rx="10" class="bx c-el"/>
+      <text x="378" y="226" class="s" style="fill:#ad4e00;font-weight:700">PRELOAD · IPC</text>
+      <text x="378" y="244" class="tb">tt:embed-windows / attach / resize</text>
+      <text x="378" y="262" class="s">detach / snapshot / session / find-by-fingerprint</text>
+      <line x1="648" y1="246" x2="680" y2="246" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="688" y="208" width="280" height="76" rx="10" class="bx c-el"/>
+      <text x="702" y="226" class="s" style="fill:#ad4e00;font-weight:700">MAIN · koffi</text>
+      <text x="702" y="244" class="tb">embed-host.cjs · Win32</text>
+      <text x="702" y="262" class="s">WS_POPUP 归属窗口 · DPI 成对切换 · 矩形同步</text>
+      <line x1="972" y1="246" x2="1004" y2="246" class="ar" marker-end="url(#f6-arr)"/>
+      <rect x="1012" y="208" width="268" height="76" rx="10" class="bx c-note"/>
+      <text x="1026" y="226" class="s" style="fill:#57606a;font-weight:700">原生直达</text>
+      <text x="1026" y="244" class="tb">键盘 / 鼠标 / 输入法零转发</text>
+      <text x="1026" y="262" class="s">随宿主最小化/移动 · 不进 Alt+Tab</text>
+    </svg>
+    </div>
+  </div>
+
+  <!-- 流程 7 -->
+  <div class="flow">
+    <h3>流程 7 · 启动、迁移与延迟维护</h3>
+    <p class="desc">只有真库损坏才改名自愈；重活一律延后，首启/升级不白屏。</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1320 216" role="img" aria-label="启动与维护流程">
+      <defs><marker id="f7-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#57606a"/></marker></defs>
+      <rect x="40" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="54" y="38" class="s" style="fill:#1a7f37;font-weight:700">BOOT</text>
+      <text x="54" y="58" class="tb">解析数据目录</text>
+      <text x="54" y="78" class="s">TTFOLIO_DATA_DIR / APPDATA</text>
+      <text x="54" y="94" class="s">建 backups trash thumbs logs</text>
+      <text x="54" y="110" class="s">读 token（持久化 48 hex）</text>
+      <line x1="224" y1="76" x2="264" y2="76" class="ar" marker-end="url(#f7-arr)"/>
+
+      <rect x="272" y="20" width="180" height="112" rx="12" class="bx c-store"/>
+      <text x="286" y="38" class="s" style="fill:#ad6800;font-weight:700">DB</text>
+      <text x="286" y="58" class="tb">打开索引库</text>
+      <text x="286" y="78" class="s">LibraryStore + integrity_check</text>
+      <text x="286" y="94" class="s">仅真损坏才改名另存自愈</text>
+      <text x="286" y="110" class="s">ABI 不匹配不碰库 · 退出</text>
+      <line x1="456" y1="76" x2="496" y2="76" class="ar" marker-end="url(#f7-arr)"/>
+
+      <rect x="504" y="20" width="180" height="112" rx="12" class="bx c-store"/>
+      <text x="518" y="38" class="s" style="fill:#ad6800;font-weight:700">DB</text>
+      <text x="518" y="58" class="tb">迁移与补列</text>
+      <text x="518" y="78" class="s">按 user_version 顺序迁移</text>
+      <text x="518" y="94" class="s">只增不改 · repair 补列</text>
+      <text x="518" y="110" class="s">启动体检（PRAGMA 对比）</text>
+      <line x1="688" y1="76" x2="728" y2="76" class="ar" marker-end="url(#f7-arr)"/>
+
+      <rect x="736" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="750" y="38" class="s" style="fill:#1a7f37;font-weight:700">HTTP</text>
+      <text x="750" y="58" class="tb">双端口 + 运行态</text>
+      <text x="750" y="78" class="s">主服务 127.0.0.1:7717</text>
+      <text x="750" y="94" class="s">只读内容服务 :port+100</text>
+      <text x="750" y="110" class="s">runtime.json（agent 发现）</text>
+      <line x1="920" y1="76" x2="960" y2="76" class="ar" marker-end="url(#f7-arr)"/>
+
+      <rect x="968" y="20" width="180" height="112" rx="12" class="bx c-srv"/>
+      <text x="982" y="38" class="s" style="fill:#1a7f37;font-weight:700">CORE</text>
+      <text x="982" y="58" class="tb">启动监听</text>
+      <text x="982" y="78" class="s">路径失效检测 → 标红</text>
+      <text x="982" y="94" class="s">Watcher 仅启用项目</text>
+      <text x="982" y="110" class="s">读全局 / 项目 watch_mode</text>
+      <line x1="1152" y1="76" x2="1192" y2="76" class="ar" marker-end="url(#f7-arr)"/>
+
+      <rect x="1200" y="20" width="80" height="112" rx="12" class="bx c-sse"/>
+      <text x="1214" y="38" class="s" style="fill:#531dab;font-weight:700">+3s</text>
+      <text x="1214" y="58" class="tb">维护</text>
+      <text x="1214" y="78" class="s">每日备份</text>
+      <text x="1214" y="94" class="s">保留清理</text>
+      <text x="1214" y="110" class="s">快照清理</text>
+
+      <rect x="40" y="152" width="1240" height="48" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+      <text x="56" y="172" class="s"><tspan style="font-weight:700;fill:#1f2328">延迟维护（启动后 3 秒）：</tspan>每日备份（VACUUM INTO 整库快照，超 24h 才做）· 备份保留期清理 · 任务历史清 30 天前并判死遗留 running · 过期快照清理。</text>
+      <text x="56" y="190" class="s">关键失败（目录不可写、库非损坏打开失败、端口占用）直接退出并输出原因；所有维护失败只记日志、不阻断服务。</text>
+    </svg>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  说明：本页为离线静态 HTML，所有图均由内联 SVG 代码绘制，无外部依赖，可直接双击打开或打印。内容依据仓库当前 main（v0.8.4）的目录结构、路由、核心模块与对外文档整理；本页随仓库 docs/ 一同发布。
+</footer>
+
+<script>
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+    var panels = { arch: document.getElementById('arch'), flow: document.getElementById('flow') };
+    function show(id) {
+      if (!panels[id]) id = 'arch';
+      tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.tab === id); });
+      Object.keys(panels).forEach(function (k) { panels[k].classList.toggle('active', k === id); });
+      try { history.replaceState(null, '', '#' + id); } catch (e) {}
+      window.scrollTo(0, 0);
+    }
+    tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.tab); }); });
+    if (location.hash === '#flow') show('flow');
+  })();
+</script>
+</body>
+</html>
