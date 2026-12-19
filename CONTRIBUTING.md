@@ -1,16 +1,16 @@
 # 贡献指南
 
-感谢关注 ttFolio。当前仓库为个人维护节奏，但欢迎 Issue 与 PR。
+感谢关注 ttFolio。当前为个人维护节奏，欢迎 Issue 与 PR。
 
 ## 环境
 
 - Node.js ≥ 22（以 Node 24 验证）
-- Git 可选（缺失时 Git 页签不可用，其余正常）
-- Windows 10/11（桌面版打包仅支持 Windows；源码模式理论上跨平台）
+- Git 可选（缺失时 Git 页签不可用，其余功能正常）
+- Windows 10/11（桌面版打包仅支持 Windows；源码模式理论上可跨平台）
 
 ## 目录与命名
 
-代码按"谁负责"分三包，业务能力按域放，不按技术类型横切：
+代码按"谁负责"分三包：`packages/shared`（契约）、`packages/server`（Fastify 服务）、`packages/web`（React SPA）与 `electron/`（桌面外壳）。业务能力按域放，不按技术类型横切：
 
 | 要加的东西                 | 位置                                        | 例子                          |
 | -------------------------- | ------------------------------------------- | ----------------------------- |
@@ -26,7 +26,7 @@
 
 三条硬规则：
 
-1. **组件 PascalCase**（`TabBar.tsx`、`SidebarHelpers.tsx`）；**模块/钩子 camelCase**（`format.ts`、`useDark.ts`）。组件目录里出现小写文件名就是放错了。
+1. **组件 PascalCase**（`TabBar.tsx`、`SidebarHelpers.tsx`）；**模块 / 钩子 camelCase**（`format.ts`、`useDark.ts`）。
 2. **测试与被测同名同目录**，后缀 `.test.ts`；e2e 用 kebab-case `.spec.ts`。
 3. **构建产物不进仓库**：`app/`（服务端 bundle）、`dist-electron*/`、`dist-installer/`、`test-results/` 均已被 `.gitignore` 覆盖，不要手动提交，也不要往里写源码。
 
@@ -34,14 +34,19 @@
 
 ## 提交什么
 
-**不要提交**：依赖、构建产物、数据库与运行数据、日志、密钥、任何内部文档（架构说明、决策记录、
-开发台账）、真实用户文件、大于 5 MB 的非必要二进制。
+**不要提交**：依赖、构建产物、数据库与运行数据、日志、密钥、内部过程文档、真实用户文件、大于 5 MB 的非必要二进制。
 
 **提交前自检**：
 
 ```bash
+# 1) 有没有产物 / 数据 / 日志被误加
 git ls-files | grep -Ei "\.log$|\.db($|-)|\.exe$|(^|/)node_modules/|^app/|^dist-electron" || echo "干净"
-git grep -nE "D:////////Workspace|C:////////Users////////[0-9]" -- . || echo "无本机路径"
+
+# 2) 有没有本机路径、用户名、疑似密钥（排除本文件）
+git grep -nE 'D:\\Workspace|C:\\Users\\[0-9]|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' -- . ':!CONTRIBUTING.md' || echo "无本机路径 / 疑似密钥"
+
+# 3) 这次加了什么、有多大
+git diff --cached --stat
 ```
 
 ## 开发流程
@@ -73,7 +78,9 @@ node scripts/check-abi.mjs --for=electron --fix   # 修复到 Electron（打包�
 在 `electron-rebuild` 之后会**真的用 Electron 打开一次内存库**做断言，不过就立即中止，
 不会把坏包打出来。
 
-提交前请通过全部本地门禁（本项目无 CI，门禁靠自觉执行）：
+### 本地门禁
+
+push / PR 时 CI 会跑前四项；e2e 需要在本地或手动触发 CI 运行。
 
 | 命令                   | 要求                         |
 | ---------------------- | ---------------------------- |
@@ -81,14 +88,15 @@ node scripts/check-abi.mjs --for=electron --fix   # 修复到 Electron（打包�
 | `npm run lint`         | 零警告（`--max-warnings 0`） |
 | `npm test`             | 全部通过                     |
 | `npm run format:check` | 通过                         |
+| `npm run test:e2e`     | Playwright 端到端（手动）    |
 
 ## 提交规范
 
 遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，正文用中文说明三件事：
 
-1. **为什么**改（背景/问题）；
+1. **为什么**改（背景 / 问题）；
 2. **影响面**（动了哪些模块、可能波及什么）；
-3. **验证**（跑了什么门禁/手测了什么）。
+3. **验证**（跑了什么门禁 / 手测了什么）。
 
 ```
 feat(web): 一句话标题（祈使句，不加句号）
@@ -102,38 +110,29 @@ Refs: 相关 issue 或提交
 
 `feat` / `fix` / `refactor` / `docs` / `chore` / `test` / `style` 类型；一次提交只做一件事。
 
-提交信息中**不要出现本机真实路径、用户名、网络环境细节**——本仓库公开，
-提交历史永久可见（示例路径一律用 `D:\demo\...` 占位形式）。
+提交信息中**不要出现本机真实路径、用户名、网络环境细节**——仓库公开，提交历史永久可见（示例路径一律用 `D:\demo\...` 占位）。
 
 ## PR 要求
 
 - 门禁四项全绿；
-- 说明手测内容（本项目无 e2e 门禁，界面行为靠人工验证）；
+- 说明手测内容（界面行为尽量附截图或录屏）；
 - 涉及数据库时：迁移只增不改，升级路径必须经过自动快照；
 - 涉及文件访问时：必须走既有 PathGuard，禁止绕过。
 
-## GitHub Release 页规范
+## 维护者发布流程
 
-发版（tag 打在版本提交上、`main` 与 tag 均已推送）之后，用仓库自带脚本创建或更新
-Release 页（幂等：该 tag 已有 Release 则更新）：
+1. 同步更新版本号（`package.json`、`package-lock.json`、`packages/server/src/index.ts`），并在 `CHANGELOG.md` 顶部新增该版本小节；
+2. 跑完本地门禁（typecheck / lint / test / e2e）；
+3. `npm run build && npm run build:server`；
+4. `node scripts/check-abi.mjs --for=electron --fix`（切到 Electron ABI）；
+5. `npx electron-builder --win nsis -c.directories.output=dist-electron`；
+6. 对产物做真实启动冒烟：`VERIFY_DIST=dist-electron/win-unpacked node scripts/verify-dist-electron.mjs`；
+7. 提交版本记录 → `git tag -a vX.Y.Z -m "要点"` → 推送 `main` 与 tag；
+8. `node scripts/create-release.mjs X.Y.Z "要点一 · 要点二"` 创建 / 更新 Release 页，上传 `exe`、`.blockmap`、`latest.yml`，再运行 `node scripts/verify-release.mjs X.Y.Z` 确认资产可下载；
+9. `npm rebuild better-sqlite3` 恢复 Node ABI，再继续本地开发。
 
-```bash
-https_proxy=$HTTPS_PROXY node scripts/create-release.mjs 0.4.7 "文件树多选 / 图片右栏预览"
-```
-
-- **标题**：`v<版本> · 要点一 / 要点二`——要点从该版 CHANGELOG 条目提炼（用户视角
-  的功能名，不用内部任务号）。
-- **正文**：脚本自动取仓库 `CHANGELOG.md` 对应版本小节并重排——去掉「版本（日期）」
-  头行、`###` 小节升 `##`、把 CHANGELOG 的排版硬换行合并成整行。**不要手写正文、
-  不要用复制旧脚本改版本号的方式生成**（曾因 sed 匹配不到转义文本导致 v0.4.5~
-  v0.4.7 正文串版为 0.4.4 内容，第 73 轮修复并立此规范）。
-- **对外文字红线**：标题与正文不得出现本机真实路径、用户名、网络环境细节（示例一律
-  `D:\demo\...` 占位）；禁止提「赞助 / 收款码」；**不出现内部任务管理词汇**——任务
-  编号（T-xxx）、任务书 / 工单 / 规划批次 / 收尾批次等只属于内部台账，发布页只讲
-  用户可感知的功能与行为（产品功能描述中的普通词如「按批次分组」不在此列）。
-- **资产**：上传域受限时安装包由维护者浏览器手动拖传，文件名与 tag 一一对应，
-  对照 `dist-electron/上传资产对照.md`。
+Release 页只写用户可感知的变更，不写内部任务编号或过程记录。
 
 ## 已知边界
 
-push/pull、多用户、云同步、IDE 能力等属于明确不做范围，相关 PR 不会被接受；改动前先开 Issue 对齐方向。
+Git push/pull、多用户、云同步、AI 内容生成、IDE 能力等属于明确不做范围，相关 PR 不会被接受；改动前先开 Issue 对齐方向。
