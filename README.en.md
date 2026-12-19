@@ -168,21 +168,26 @@ Disk (source of truth) + SQLite (index)
 
 Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); the full boundary is documented in [Security model](docs/features/security-model.md).
 
-## Status & known limitations
+## Who it's for
 
-- Current version **0.8.4**, Windows-first, maintained by a single person; issues and PRs are welcome, responses are best-effort.
-- **Known limitations**:
-  - The installer is unsigned, so updates are manual with a guided download; no silent auto-update.
-  - The file-tree cache is invalidated per project; external changes can lag up to ~400 ms.
-  - Large directories (> 200 entries) do not preload `size` / `mtime`; they are fetched on demand.
-  - A single analysis indexes at most 200,000 files, then stops and marks the project as "partial".
-- More questions and troubleshooting: [FAQ](docs/faq.md).
+**ttFolio is for you if:**
+
+- you maintain several local projects and want one place to see their structure, language breakdown and recent changes;
+- your projects contain lots of images / audio / video and you need a thumbnail wall, dominant-color filtering and similarity search to find things;
+- you code with AI (vibe coding) and want to see every round of changes clearly, with a terminal, window hosting and Git to review them.
+
+**ttFolio may not be for you if:**
+
+- you need Git push / pull, cloud sync or multi-user collaboration — ttFolio is local and single-user;
+- you mainly use macOS or Linux — only a Windows 10 / 11 installer is provided;
+- you just want a plain text editor or a full IDE — ttFolio is a project workbench, not a replacement for them.
+
+Installer notes, performance limits, watcher latency and other known limitations live in the [FAQ](docs/faq.md).
 
 ## Contributing
 
 - Open an [issue](https://github.com/TT-Tao178/ttfolio/issues) to align on direction before sending a PR; [CONTRIBUTING.md](CONTRIBUTING.md) covers directory conventions, naming rules, commit conventions, local gates and the AI tool policy.
-- By participating you agree to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- This repository does **not** publish internal development ledgers, process notes or decision drafts; keep commits limited to source, configuration and public documentation.
+- By participating you agree to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md); report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 If ttFolio helps you, a Star ⭐ is the best support.
 
