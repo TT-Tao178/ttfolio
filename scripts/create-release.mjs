@@ -1,10 +1,9 @@
 /**
- * GitHub Release 页创建/更新工具（对外发布流程的正规通道，取代 .tmp-test 里的
- * 一次性脚本——后者曾因 sed 复制时转义文本匹配不到而串版：v0.4.5~v0.4.7 正文
- * 长期挂着 0.4.4 的内容，第 73 轮修复并立此为唯一通道）。
+ * GitHub Release 页创建/更新工具。
  *
- * 用法（在 push main 与 tag 之后执行；网络受限环境下走本地代理）：
- *   https_proxy=$HTTPS_PROXY node scripts/create-release.mjs 0.4.7 "文件树多选 / 图片右栏预览"
+ * 用法（在 push main 与 tag 之后执行）：
+ *   node scripts/create-release.mjs 0.4.7 "文件树多选 / 图片右栏预览"
+ * 如需代理，设置环境变量 HTTPS_PROXY / https_proxy（curl 会一并使用）。
  *
  * 行为：
  * - 正文取仓库 CHANGELOG.md 中对应版本小节，做三件重排：
@@ -137,8 +136,8 @@ const r = api('POST', 'https://api.github.com/repos/TT-Tao178/ttfolio/releases',
 console.log('http', r.code, 'POST', r.json.html_url ?? JSON.stringify(r.json).slice(0, 200));
 if (r.code === 201) {
   console.log(
-    `下一步：上传安装包后跑体检（别只看任务状态——2026-11-19 曾误判"没传完"想重传 147MB）\n` +
-      `  https_proxy=$HTTPS_PROXY node scripts/verify-release.mjs ${version} --wait 600`,
+    `下一步：上传安装包后跑体检\n` +
+      `  node scripts/verify-release.mjs ${version} --wait 600`,
   );
 }
 process.exit(r.code === 201 ? 0 : 1);
