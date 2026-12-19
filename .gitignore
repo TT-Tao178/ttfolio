@@ -38,8 +38,6 @@ id_rsa*
 # ---- 文档：仓库内只保留对外文档与 README 截图 ----
 # 本地内部文档与决策记录不随仓库发布。
 /docs/*.md
-/docs/adr/
-/docs/internal/
 
 # ---- 测试与临时产物 ----
 .tmp-test/
