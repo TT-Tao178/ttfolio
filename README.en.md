@@ -145,8 +145,6 @@ Disk (source of truth) + SQLite (index)
 
 ## Design & security
 
-These are implementation constraints you can verify in the repository:
-
 - **Local only** — servers bind to `127.0.0.1` only (main service defaults to `7717`, read-only content port `+100`); no telemetry; no outbound network except explicit user actions (update check, Git, reveal in Explorer, etc.)
 - **Single path gate** — every user path goes through `core/pathGuard.ts` (hazard checks → realpath → allow-list containment); string `startsWith` is never used for containment
 - **Disk is the source of truth** — analysis / browsing / search never write to your project; writes use a temp file in the same directory + fsync + rename
@@ -161,7 +159,6 @@ Report security issues privately as described in [SECURITY.md](SECURITY.md).
 ## Status & known boundaries
 
 - Version **0.8.4**; Windows-first, maintained by an individual. Issues and PRs are welcome, best-effort response.
-- **Out of scope**: Git push/pull & credential management, multi-user / accounts, cloud sync, AI content generation, IDE features.
 - **Known limitations**:
   - The installer is unsigned, so updates are "manual check + guided download" (no silent auto-update);
   - The file-tree cache is invalidated per project; external changes may lag by up to ~400 ms;
