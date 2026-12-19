@@ -1,0 +1,29 @@
+# GitHub 自动生成 Release Notes 时的分类规则（.github/release.yml）
+# 维护者手工发布时请按 docs/release-notes-template.md 的结构撰写，
+# 并把自动生成的「What's Changed」附在正文末尾。
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+    authors:
+      - github-actions[bot]
+  categories:
+    - title: 新增功能
+      labels:
+        - enhancement
+        - feature
+    - title: 缺陷修复
+      labels:
+        - bug
+        - fix
+    - title: 文档与工程
+      labels:
+        - documentation
+        - docs
+        - chore
+        - build
+        - ci
+        - test
+    - title: 其他变更
+      labels:
+        - "*"
