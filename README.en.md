@@ -27,7 +27,7 @@ ttFolio is a **local project workbench for Windows**. Register a project folder 
 It focuses on three things:
 
 - **A home base for projects** — register, analyze, group, tag and search; see each project's language breakdown and latest changes at a glance.
-- **A read-only viewing desk for assets** — two-tier thumbnails, dominant-color filtering and perceptual-hash similarity search; derived data is never written into your project folders.
+- **A visual media manager** — images, audio and video indexed together with two-tier thumbnails, 12-color dominant-color filtering and perceptual-hash similarity search; derived data is never written into your project folders.
 - **A visible workstation for AI coding** — an integrated terminal, window hosting, Git, and an Activity page that groups every round of changes by source (agent / app / external), so you can see exactly what the AI touched.
 
 ## Get ttFolio
@@ -68,7 +68,7 @@ Seven appearances are included: Light, Dark, Electric Red Glow, Cyberpunk, Minim
 | **Command palette & search** | `Ctrl+K` command palette; search across project names, file names and file contents (SQLite FTS5, CJK-friendly, incremental index) | [Code map](docs/CODEMAP.md) |
 | **Agent activity** | Groups each round of changes into bursts and lists every created / modified / deleted file; source badges distinguish **agent / app / external** changes; open any file to see its current content or diff against the Git HEAD baseline | [Agent activity](docs/features/agent-activity.md) |
 | **Window hosting & terminal** | Collapsible multi-tab terminal, one shell per tab, clickable project paths in output; host native windows such as Cursor, VS Code or browsers as tabs with native keyboard, mouse and IME input; lightweight todos and file compare; tabs and layout survive restarts | [Window hosting](docs/features/window-hosting.md) |
-| **Media library** | Scan images / audio / video inside projects, two-tier thumbnails (640 grid / 1920 lightbox); 12-color dominant-color filter; perceptual-hash "find similar" (Hamming distance ≤ 10); thumbnails and derived data stay in the app data directory | [Media library](docs/features/media-library.md) |
+| **Visual media management** | Scan images / audio / video inside projects and browse them as a thumbnail wall: two-tier thumbnails (640 grid / 1920 lightbox), 12-color dominant-color filter, perceptual-hash "find similar" (Hamming distance ≤ 10); thumbnails and derived data stay in the app data directory | [Media library](docs/features/media-library.md) |
 | **Batch rename** | File or folder mode with a full table; edit new names inline with the extension pinned on the right; rule bar with replace, numbering and reset; nine conflict checks marked inline and blocking submission; chunked execution (200 per chunk), cancellable; session-scoped undo with temporary-name staging for swap cycles; thumbnails, media index, recent files and search index stay in sync | [Batch rename](docs/features/batch-rename.md) |
 | **Git** | Working tree status, diff, stage, commit, history and branch switching; local operations only — no push/pull, no stored credentials | [Technical reference](docs/technical.md) |
 | **Docs & architecture diagrams** | Auto-discovered Markdown rendering and external doc mounts; split-pane preview of HTML / images / text in diagram folders (separate read-only port + iframe sandbox); built-in [architecture & feature map](docs/architecture.html) | [Architecture map](docs/architecture.html) |
