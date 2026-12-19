@@ -92,6 +92,10 @@ export function TerminalPanel(): React.JSX.Element {
   const termsRef = useRef(new Map<string, { term: Terminal; fit: FitAddon; host: HTMLDivElement }>());
   const keySeq = useRef(0);
   const tabsRef = useRef<TermTab[]>([]);
+  /** 标签 key → ptyId。TermHost 的 xterm 在挂载时订阅 onInput/onResize 且不再重建，
+   *  闭包里的 tab 还是 ptyId=null 的占位对象（create 是异步的），输入会全部丢掉；
+   *  所以 ptyId 单独放 ref，create 一返回就写入，回调按 key 现取。 */
+  const ptyIdRef = useRef(new Map<string, string>());
 
   const native = nativeTerm();
   const cwd = project?.dirPath ?? meta?.home ?? '';
@@ -192,6 +196,7 @@ export function TerminalPanel(): React.JSX.Element {
         );
         return;
       }
+      ptyIdRef.current.set(key, r.id);
       setTabs((prev) => prev.map((t) => (t.key === key ? { ...t, ptyId: r.id ?? null } : t)));
     },
     [native, meta, cwd, settings.terminalShell],
@@ -236,6 +241,7 @@ export function TerminalPanel(): React.JSX.Element {
 
   const closeTab = (key: string): void => {
     const tab = tabs.find((t) => t.key === key);
+    ptyIdRef.current.delete(key);
     if (tab?.ptyId != null && native !== null) native.kill(tab.ptyId);
     const inst = termsRef.current.get(key);
     if (inst !== undefined) {
@@ -412,10 +418,12 @@ export function TerminalPanel(): React.JSX.Element {
                 registerPathLinks(inst.term, linkCtxRef, actionsRef);
               }}
               onInput={(data) => {
-                if (t.ptyId != null && native !== null) native.write(t.ptyId, data);
+                const ptyId = ptyIdRef.current.get(t.key);
+                if (ptyId !== undefined && native !== null) native.write(ptyId, data);
               }}
               onResize={(cols, rows) => {
-                if (t.ptyId != null && native !== null) native.resize(t.ptyId, cols, rows);
+                const ptyId = ptyIdRef.current.get(t.key);
+                if (ptyId !== undefined && native !== null) native.resize(ptyId, cols, rows);
               }}
             />
           ))}
