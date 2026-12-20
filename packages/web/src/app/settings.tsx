@@ -246,7 +246,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }): R
       }
     ).ttfolioNative;
     // 原生标题栏只有 light/dark/system 三态：具体主题按解析后的深浅归属上报
-    // （oled/cyberpunk/nainai-dark 走深色，sketch/glass/nainai 走浅色），跟随系统原样上报
+    // （oled/cyberpunk 走深色，sketch/glass/nainai 走浅色），跟随系统原样上报
     native?.setTheme(
       mode === 'system' ? 'system' : isDarkTheme(resolved) ? 'dark' : 'light',
       titleBarOverlayColors(resolved),
