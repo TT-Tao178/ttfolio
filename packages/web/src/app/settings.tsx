@@ -25,6 +25,8 @@ import {
   antdThemeConfig,
   applyThemeVars,
   componentSizeOf,
+  isDarkTheme,
+  isThemeMode,
   SEMANTIC,
   titleBarOverlayColors,
   type ResolvedTheme,
@@ -183,15 +185,7 @@ function ToastBridge({ children }: { children: React.ReactNode }): React.JSX.Ele
 function cachedTheme(): ThemeMode | null {
   try {
     const c = localStorage.getItem('ttfolio-theme');
-    return c === 'dark' ||
-      c === 'light' ||
-      c === 'oled' ||
-      c === 'cyberpunk' ||
-      c === 'sketch' ||
-      c === 'glass' ||
-      c === 'system'
-      ? c
-      : null;
+    return isThemeMode(c) ? c : null;
   } catch {
     return null;
   }
@@ -226,8 +220,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }): R
     }
   }, [mode]);
 
-  // 三态解析：system 由系统深浅解析为 light/dark；oled 独立成态（有自己的变量表与发光规则）。
-  // dark 布尔保留在上下文里（= resolved !== 'light'）供既有消费方兼容。
+  // 三态解析：system 由系统深浅解析为 light/dark；其他主题各自独立成态（各有自己的变量表与规则）。
+  // dark 布尔保留在上下文里（= 解析后属于深色系，见 isDarkTheme）供既有消费方兼容。
   const [resolved, setResolved] = useState<ResolvedTheme>(() =>
     mode === 'system' ? (systemDark() ? 'dark' : 'light') : mode,
   );
@@ -251,13 +245,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }): R
         ttfolioNative?: { setTheme: (m: string, overlay?: { color: string; symbolColor: string }) => void };
       }
     ).ttfolioNative;
-    // 深色系主题（oled/cyberpunk）让标题栏走深色，sketch/glass 走浅色，其余原样上报
+    // 原生标题栏只有 light/dark/system 三态：具体主题按解析后的深浅归属上报
+    // （oled/cyberpunk/nainai-dark 走深色，sketch/glass/nainai 走浅色），跟随系统原样上报
     native?.setTheme(
-      mode === 'oled' || mode === 'cyberpunk'
-        ? 'dark'
-        : mode === 'sketch' || mode === 'glass'
-          ? 'light'
-          : mode,
+      mode === 'system' ? 'system' : isDarkTheme(resolved) ? 'dark' : 'light',
       titleBarOverlayColors(resolved),
     );
   }, [mode, resolved]);
@@ -303,7 +294,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }): R
   );
 
   const value = useMemo<SettingsCtx>(
-    () => ({ settings, dark: resolved !== 'light', resolved, setSetting: coreSetSetting }),
+    () => ({ settings, dark: isDarkTheme(resolved), resolved, setSetting: coreSetSetting }),
     [settings, resolved, coreSetSetting],
   );
 
