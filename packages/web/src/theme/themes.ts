@@ -17,8 +17,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   { value: 'cyberpunk', label: '赛博朋克' },
   { value: 'sketch', label: '极简手绘' },
   { value: 'glass', label: '流光玻璃' },
-  { value: 'nainai', label: '奶蛙主题' },
-  { value: 'nainai-dark', label: '奶蛙主题 · 夜' },
+  { value: 'nainai', label: '最伟大的主题' },
   { value: 'system', label: '跟随系统' },
 ];
 
