@@ -30,7 +30,7 @@ import { ScanCard } from './ScanCard';
 import { HealthCard } from './HealthCard';
 import { SettingsTransfer } from './SettingsTransfer';
 import { UpdateCheck } from './UpdateCheck';
-import { SEMANTIC } from '@/theme/tokens';
+import { SEMANTIC, THEME_OPTIONS } from '@/theme/tokens';
 import { sectionDomId, sectionTitle } from './sections';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -190,15 +190,7 @@ export function SettingsPage({ anchor = null }: { anchor?: string | null }): Rea
                   data-testid="set-theme"
                   value={settings.theme}
                   onChange={(v) => setSetting('theme', v)}
-                  options={[
-                    { label: '浅色（默认）', value: 'light' },
-                    { label: '深色', value: 'dark' },
-                    { label: '电红色发光', value: 'oled' },
-                    { label: '赛博朋克', value: 'cyberpunk' },
-                    { label: '极简手绘', value: 'sketch' },
-                    { label: '流光玻璃', value: 'glass' },
-                    { label: '跟随系统', value: 'system' },
-                  ]}
+                  options={THEME_OPTIONS.map((o) => ({ label: o.label, value: o.value }))}
                 />
               </Form.Item>
               <Form.Item label="密度">
