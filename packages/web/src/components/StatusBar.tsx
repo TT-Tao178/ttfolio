@@ -106,7 +106,7 @@ export function StatusBar({ sseState }: { sseState: 'connecting' | 'open' | 'clo
 
   return (
     <div
-      className="tt-glass-surface"
+      className="tt-glass-surface tt-region-statusbar"
       style={{
         display: 'flex',
         alignItems: 'center',
