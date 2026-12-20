@@ -4,6 +4,8 @@
 先告诉他们「这个版本对你有什么变化」，再附上自动生成的开发者变更列表。
 
 > 维护者发布时复制下面的模板，替换尖括号内容；`docs/release-notes-template.md` 本身不进入发布说明。
+> 写好的正文存成临时文件（不入库），用 `node scripts/create-release.mjs <版本> "<要点>" --body-file <文件>`
+> 发布，脚本会按下面的规则处理横幅。
 
 ## 发布命名约定
 
@@ -16,14 +18,25 @@
 版本号三处同步：`package.json`、`package-lock.json`、`packages/server/src/index.ts`（`version` 常量），
 并在 `CHANGELOG.md` 顶部增加对应章节。
 
+## 横幅只挂在最新版本
+
+- 每个 Release 正文的第一行是仓库横幅（固定地址，alt 写当前版本号）：
+  `![ttFolio v<X.Y.Z>](https://raw.githubusercontent.com/TT-Tao178/ttfolio/main/docs/images/banner.svg)`。
+- 横幅**只属于当前最新的 Release**：发布新版本时，新版本正文顶部放横幅，同时把之前所有版本
+  正文里的横幅行删掉；旧版本页不再显示横幅（也不要换成别的旧图）。
+- `scripts/create-release.mjs` 会自动完成这两件事：新建/更新当前版本时强制把横幅置顶，
+  并逐个 PATCH 其它 Release 去掉横幅行；手工在网页上改正文时同样要遵守这条。
+- 判断一行是否横幅：以 `![ttFolio` 开头、链接指向 `docs/images/banner.svg` 的 raw 直链。
+
 ---
+
 
 ## 正文模板
 
 复制以下内容到 Release 正文：
 
 ```markdown
-![ttFolio v<X.Y.Z>](<贴一张本版本主视觉或关键截图，留空则用仓库 banner>)
+![ttFolio v<X.Y.Z>](https://raw.githubusercontent.com/TT-Tao178/ttfolio/main/docs/images/banner.svg)
 
 > [!TIP]
 > **下载即用**：Windows 10 / 11 x64，无需安装 Node.js 或其他运行环境。
@@ -107,5 +120,6 @@
 - [ ] `npm run dist:win` 产出安装包，并完成 `release:verify` 自检与真实启动冒烟
 - [ ] Release 附件包含 `ttFolio-Setup-X.Y.Z.exe` 与校验信息
 - [ ] 正文已按本模板撰写：有下载表、有更新说明、有 Full Changelog、无内部信息
+- [ ] 正文第一行是仓库横幅，且旧版本 Release 正文里已不含横幅（只保留在最新版本上；`create-release.mjs` 会自动处理）
 - [ ] `git tag -a vX.Y.Z -m "ttFolio vX.Y.Z"` 已推送，且 tag 签名/作者为仓库维护者本人
 - [ ] 发布说明里的截图来自合成演示数据，不含真实路径与个人信息
