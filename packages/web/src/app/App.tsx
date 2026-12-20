@@ -372,7 +372,7 @@ function Shell(): React.JSX.Element {
           （参照 PS/Apipost 头部一体化），偏离记录见 PROGRESS 第 89 轮（C-49）。
           交互元素（品牌钮/标签/右端控件）显式 no-drag，否则 drag 区吞掉鼠标事件。 */}
       <div
-        className="tt-glass-surface"
+        className="tt-glass-surface tt-region-topbar"
         style={
           {
             display: 'flex',
@@ -525,6 +525,7 @@ function Shell(): React.JSX.Element {
                 testId="split-detail"
                 left={
                   <div
+                    className="tt-region-main"
                     style={{ height: '100%', minWidth: 0, background: SEMANTIC.layoutBg, overflow: 'hidden' }}
                   >
                     <PaneErrorBoundary>
