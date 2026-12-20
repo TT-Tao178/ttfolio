@@ -139,10 +139,10 @@ Refs: 相关 issue 或提交
 5. `npx electron-builder --win nsis -c.directories.output=dist-electron`；
 6. 对产物做真实启动冒烟：`VERIFY_DIST=dist-electron/win-unpacked node scripts/verify-dist-electron.mjs`；
 7. 提交版本记录 → `git tag -a vX.Y.Z -m "要点"` → 推送 `main` 与 tag；
-8. `node scripts/create-release.mjs X.Y.Z "要点一 · 要点二"` 创建 / 更新 Release 页，上传 `exe`、`.blockmap`、`latest.yml`，再运行 `node scripts/verify-release.mjs X.Y.Z` 确认资产可下载；
+8. `node scripts/create-release.mjs X.Y.Z "要点一 · 要点二" [--body-file <按模板写好的正文.md>]` 创建 / 更新 Release 页（脚本会把仓库横幅置顶到本版本，并自动移除其它旧版本正文里的横幅——横幅只属于最新版本），上传 `exe`、`.blockmap`、`latest.yml`，再运行 `node scripts/verify-release.mjs X.Y.Z` 确认资产可下载；
 9. `npm rebuild better-sqlite3` 恢复 Node ABI，再继续本地开发。
 
-Release 页只写用户可感知的变更，不写内部任务编号或过程记录；正文结构、正反例与发布前检查清单按 [docs/release-notes-template.md](docs/release-notes-template.md) 执行。
+Release 页只写用户可感知的变更，不写内部任务编号或过程记录；正文结构、正反例与发布前检查清单按 [docs/release-notes-template.md](docs/release-notes-template.md) 执行。Release 正文第一行的仓库横幅只挂在最新版本上：发新版时旧版本正文里的横幅必须去掉（`create-release.mjs` 自动处理，手工编辑时也要遵守）。
 
 ## 已知边界
 
