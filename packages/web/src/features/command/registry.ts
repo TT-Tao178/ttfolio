@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { CommandTemplate, CustomView } from '@ttfolio/shared';
 import type { useAppStore } from '@/app/store';
 import type { SettingKey, SettingsShape } from '@/app/settings';
+import { THEME_OPTIONS } from '@/theme/themes';
 
 type AppStore = ReturnType<typeof useAppStore.getState>;
 
@@ -63,8 +64,8 @@ export interface CommandDef {
   run: (ctx: CommandContext, values: CommandValues) => void | Promise<void>;
 }
 
-/** 主题七种（与 tokens ThemeMode 对齐；命令里循环切换用） */
-const THEMES = ['light', 'dark', 'oled', 'cyberpunk', 'sketch', 'glass', 'system'] as const;
+/** 主题清单（取自 THEME_OPTIONS，与设置页/主题下拉同源；命令里循环切换用） */
+const THEMES = THEME_OPTIONS;
 const SCHEMES = ['classic', 'warm', 'neon'] as const;
 
 function openStoreTab(
@@ -217,10 +218,11 @@ export const BUILTIN_COMMANDS: CommandDef[] = [
     title: '切换主题（循环）',
     category: '外观',
     run: (ctx) => {
-      const idx = THEMES.indexOf(ctx.settings.theme as (typeof THEMES)[number]);
-      const next = THEMES[(idx + 1) % THEMES.length] ?? 'light';
-      ctx.setSetting('theme', next);
-      ctx.message.info(`主题：${next}`);
+      const idx = THEMES.findIndex((t) => t.value === ctx.settings.theme);
+      const next = THEMES[(idx + 1) % THEMES.length] ?? THEMES[0];
+      if (next === undefined) return;
+      ctx.setSetting('theme', next.value);
+      ctx.message.info(`主题：${next.label}`);
     },
   },
   {
