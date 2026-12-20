@@ -224,6 +224,11 @@ export function Dashboard(): React.JSX.Element {
             工作台总览
           </Typography.Title>
           <div style={{ flex: 1 }} />
+          {/* 奶蛙主题专属的「上班搭子」拍立得（其他主题下 display:none，不占位） */}
+          <div className="nn-polaroid" aria-hidden="true">
+            <i />
+            <span>上班搭子</span>
+          </div>
           <Button
             type="primary"
             icon={<PlusOutlined />}
