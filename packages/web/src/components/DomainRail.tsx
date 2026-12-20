@@ -37,6 +37,7 @@ function RailButton({
   return (
     <Tooltip title={label} placement="right">
       <div
+        className={active ? 'tt-rail-btn tt-rail-btn-active' : 'tt-rail-btn'}
         onClick={onClick}
         aria-label={label}
         style={{
@@ -67,7 +68,7 @@ export function DomainRail(): React.JSX.Element {
   const setSidebar = useAppStore((s) => s.setSidebar);
   return (
     <div
-      className="tt-glass-surface"
+      className="tt-glass-surface tt-region-rail"
       style={{
         // 宽度/padding/gap 对齐原型 #body 第一列（56px）与 #rail（padding 12px 0, gap 4）
         width: 56,
