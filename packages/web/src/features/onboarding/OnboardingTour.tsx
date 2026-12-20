@@ -5,7 +5,7 @@
  * 一直有项目所以「看过」标记从未写入，一旦清空全部项目会被误判成新用户弹导览——
  * 补「曾有项目」门槛，出现过项目就永远不再自动弹）。纯 UI 状态记 localStorage，
  * 与 seen 标记同类（C-29 例外延续）。
- * 用 antd 自带 Tour（5.12+），不自研浮层；视觉跟随主题 token，六主题自适应。
+ * 用 antd 自带 Tour（5.12+），不自研浮层；视觉跟随主题 token，各主题自适应。
  */
 import { Button, Tour, type TourProps } from 'antd';
 import { useEffect, useRef, useState } from 'react';
