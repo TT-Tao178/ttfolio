@@ -15,18 +15,16 @@ export { THEME_OPTIONS, isThemeMode, type ThemeOption } from './themes';
 
 /** 用户可选主题（settings.theme 持久值）；system 跟随操作系统在浅/深间解析。
  *  清单与中文名见 themes.ts 的 THEME_OPTIONS（下拉/设置/命令共用）。 */
-export type ThemeMode =
-  'light' | 'dark' | 'oled' | 'cyberpunk' | 'sketch' | 'glass' | 'nainai' | 'nainai-dark' | 'system';
+export type ThemeMode = 'light' | 'dark' | 'oled' | 'cyberpunk' | 'sketch' | 'glass' | 'nainai' | 'system';
 
 /** 解析后的实际主题：oled/cyberpunk 按深色系渲染（独立变量表+特效），sketch 为纸感浅色，
- *  glass 为流光玻璃浅色（渐变底+半透明卡片+backdrop blur），nainai 为奶蛙主题手绘浅色，
- *  nainai-dark 为奶蛙主题夜间（深棕底 + 压暗的柠檬黄）。 */
-export type ResolvedTheme =
-  'light' | 'dark' | 'oled' | 'cyberpunk' | 'sketch' | 'glass' | 'nainai' | 'nainai-dark';
+ *  glass 为流光玻璃浅色（渐变底+半透明卡片+backdrop blur），nainai 为奶蛙主题手绘浅色
+ *  （界面显示名「最伟大的主题」，仅浅色一套）。 */
+export type ResolvedTheme = 'light' | 'dark' | 'oled' | 'cyberpunk' | 'sketch' | 'glass' | 'nainai';
 
 /** 解析后的主题是否属于深色系（决定 data-tt-dark、原生标题栏、编辑器深浅与标题栏窗控色）。 */
 export function isDarkTheme(resolved: ResolvedTheme): boolean {
-  return resolved === 'dark' || resolved === 'oled' || resolved === 'cyberpunk' || resolved === 'nainai-dark';
+  return resolved === 'dark' || resolved === 'oled' || resolved === 'cyberpunk';
 }
 
 export const GITHUB_LANG_COLORS: Record<string, string> = {
@@ -269,7 +267,7 @@ const VARS_GLASS: Record<string, string> = {
 };
 
 /**
- * 奶蛙主题（手绘版 · 浅色）：柠檬黄主色 #FFEF4A + 棕黑系描边文字，吸收「极简手绘」手法——
+ * 奶蛙主题（手绘版 · 界面显示名「最伟大的主题」，仅浅色一套）：柠檬黄主色 #FFEF4A + 棕黑系描边文字，吸收「极简手绘」手法——
  * 歪圆角、铅笔线细描边、错位硬投影、方格手账纸底、荧光笔标题。颜色只在这里定义，
  * 形状/手绘规则与奶蛙贴图见 base.css 的 `html[data-tt-nainai="1"]` 段。
  * 除 tt-* 语义令牌外，其余 `nn-*` 为奶蛙专用令牌（手绘描边/投影/贴纸/终端/纸底等）。
@@ -358,72 +356,6 @@ const VARS_NAINAI: Record<string, string> = {
   'nn-wa-adult-santa': `url("${waAdultSanta}")`,
 };
 
-/** 奶蛙主题 · 夜：底 #1C1712，柠檬黄压暗一档（#FFEF4A → #D9CC3E），描边/投影同步压暗。
- *  形状与贴图令牌沿用浅色表（同一元素上两层变量叠加，未覆写的键自动继承）。 */
-const VARS_NAINAI_DARK: Record<string, string> = {
-  'tt-primary': '#D9CC3E',
-  'tt-primary-bg': '#3A2D18',
-  'tt-primary-border': '#8F5D2A',
-  'tt-success': '#8FD14F',
-  'tt-warning': '#E3A548',
-  'tt-error': '#F0715C',
-  'tt-layout-bg': '#1C1712',
-  'tt-container-bg': '#262019',
-  'tt-split': '#3B2F24',
-  'tt-border': '#8F5D2A',
-  'tt-text': '#FBF6EA',
-  'tt-text-2': 'rgba(251,246,234,.68)',
-  'tt-text-3': 'rgba(251,246,234,.44)',
-  'tt-titlebar-bg': '#201A14',
-  'tt-titlebar-fg': '#FBF6EA',
-  'tt-fill': '#30261A',
-  'nn-yellow-bright': '#E6DB5A',
-  'nn-belly': '#3A2D18',
-  'nn-belly-2': '#33291A',
-  'nn-pencil': '#C98F3E',
-  'nn-ink': '#2B1809',
-  'nn-link': '#E6DB5A',
-  'nn-menu-fg': '#EAD9BE',
-  'nn-menu-ic': '#D9B27A',
-  'nn-menu-hover-ic': '#E6DB5A',
-  'nn-card-head': '#30261A',
-  'nn-code-bg': '#1A1410',
-  'nn-hard': 'rgba(110,71,31,.78)',
-  'nn-pencil-shadow': 'rgba(0,0,0,.45)',
-  'nn-btn-shadow': 'rgba(0,0,0,.5)',
-  'nn-pop-shadow': 'rgba(0,0,0,.4)',
-  'nn-modal-shadow': 'rgba(0,0,0,.45)',
-  'nn-mascot-shadow': 'rgba(0,0,0,.35)',
-  'nn-dot': 'rgba(255,236,110,.05)',
-  'nn-glow': 'rgba(255,224,50,.14)',
-  'nn-rail-bg': '#221B15',
-  'nn-rail-fg': '#D9B27A',
-  'nn-topbar-bg': 'linear-gradient(180deg,#241D16 0%,#201A14 100%)',
-  'nn-pathbar-bg': 'linear-gradient(180deg,#201A14 0%,#1D1712 100%)',
-  'nn-statusbar-bg': '#201A14',
-  'nn-kpi-bg': 'linear-gradient(180deg,#2E251B 0%,#262019 70%)',
-  'nn-kpi-title': 'rgba(251,246,234,.72)',
-  'nn-highlight':
-    'linear-gradient(180deg,transparent 56%,rgba(217,204,62,.34) 56%,rgba(217,204,62,.34) 94%,transparent 94%)',
-  'nn-sel-bg': '#D9CC3E',
-  'nn-scroll': '#5A452E',
-  'nn-switch-off': '#3B2F24',
-  'nn-eye': '#8FD14F',
-  'nn-eye-lit': '#8FD14F',
-  'nn-term-bg': '#23160D',
-  'nn-term-tabs': '#2A1D12',
-  'nn-term-fg': '#FBF6EA',
-  'nn-term-hover': '#3A2A1B',
-  'nn-polaroid-bg': '#2E251B',
-  'nn-polaroid-cap': '#E6DB5A',
-  'nn-tape': 'rgba(255,239,74,.88)',
-  'nn-tape-border': 'rgba(154,90,30,.45)',
-  'nn-paper':
-    'linear-gradient(rgba(255,236,110,.05) 1px, transparent 1px),' +
-    'linear-gradient(90deg, rgba(255,236,110,.05) 1px, transparent 1px),' +
-    'radial-gradient(620px 380px at 92% -8%, rgba(255,224,50,.14), transparent 70%)',
-};
-
 /**
  * 流光玻璃的整页"环境光"底：多层径向光斑叠加线性渐变（fixed 不随滚动）。
  * v2：光斑饱和度拉高（此前太淡，玻璃后面没有东西可透）。
@@ -461,7 +393,6 @@ export function themeVarsCss(): string {
   const sketch = toCss(VARS_SKETCH);
   const glass = toCss(VARS_GLASS);
   const nainai = toCss(VARS_NAINAI);
-  const nainaiDark = toCss(VARS_NAINAI_DARK);
   const neon = [
     `html[data-tt-oled="1"] .ant-btn-primary{box-shadow:0 0 10px ${OLED_GLOW}}`,
     `html[data-tt-oled="1"] .ant-btn-primary:not(:disabled):hover{box-shadow:0 0 14px rgba(255,59,71,.6)}`,
@@ -525,9 +456,8 @@ export function themeVarsCss(): string {
     `:root{${light}}html[data-tt-dark="1"]{${dark}}` +
     `html[data-tt-oled="1"]{${oled}}html[data-tt-cyber="1"]{${cyber}}` +
     `html[data-tt-sketch="1"]{${sketch}}html[data-tt-glass="1"]{${glass}}` +
-    // 奶蛙主题：浅色表打在 data-tt-nainai 上；夜间是同一元素再叠 data-tt-dark（覆写为深棕+压暗柠檬黄）
+    // 奶蛙主题（最伟大的主题）：手绘浅色一套，变量表打在 data-tt-nainai 上
     `html[data-tt-nainai="1"]{${nainai}}` +
-    `html[data-tt-nainai="1"][data-tt-dark="1"]{${nainaiDark}}` +
     `${neon}${handDrawn}${glassRules}${selectionRules}${motionRules}`
   );
 }
@@ -541,7 +471,6 @@ const VARS_BY_THEME: Record<ResolvedTheme, Record<string, string>> = {
   sketch: VARS_SKETCH,
   glass: VARS_GLASS,
   nainai: VARS_NAINAI,
-  'nainai-dark': VARS_NAINAI_DARK,
 };
 
 function varsFor(resolved: ResolvedTheme): Record<string, string> {
@@ -564,8 +493,7 @@ export function applyThemeVars(resolved: ResolvedTheme): void {
   document.documentElement.dataset['ttCyber'] = resolved === 'cyberpunk' ? '1' : '0';
   document.documentElement.dataset['ttSketch'] = resolved === 'sketch' ? '1' : '0';
   document.documentElement.dataset['ttGlass'] = resolved === 'glass' ? '1' : '0';
-  document.documentElement.dataset['ttNainai'] =
-    resolved === 'nainai' || resolved === 'nainai-dark' ? '1' : '0';
+  document.documentElement.dataset['ttNainai'] = resolved === 'nainai' ? '1' : '0';
   // 让浏览器原生控件（滚动条、表单、默认底色）也跟随深浅，避免"深色页面配白滚动条"
   document.documentElement.style.colorScheme = darkLike ? 'dark' : 'light';
   const vars = varsFor(resolved);
@@ -632,7 +560,7 @@ export function projectBadgeColor(projectId: string): string {
 }
 
 export function antdThemeConfig(resolved: ResolvedTheme): ThemeConfig {
-  // 深色系（dark/oled/cyberpunk/nainai-dark）走 darkAlgorithm；浅色系（light/sketch/glass/nainai）
+  // 深色系（dark/oled/cyberpunk）走 darkAlgorithm；浅色系（light/sketch/glass/nainai）
   // 走 defaultAlgorithm——组件明暗关系一致，只是换一套真实 hex 让 AntD 推导派生色
   const algorithm = isDarkTheme(resolved) ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm;
   // 这里必须给真实 hex（AntD 要用它推导 hover/active 等派生色，传 var() 会算不出派生色）；
@@ -673,7 +601,7 @@ export function antdThemeConfig(resolved: ResolvedTheme): ThemeConfig {
   // 奶蛙主题：主色是高亮柠檬黄——AntD 默认把主色当链接色/实心按钮文字对比色，直接用会
   // 出现「黄底白字/黄字米底」看不清；这里把实心按钮文字改成墨棕、链接/主色文字改成可读的棕/亮黄，
   // 浮层底色对齐奶蛙容器底色。手绘形状（歪圆角/铅笔线/硬投影）交给 base.css 的 nainai 规则段。
-  if (resolved === 'nainai' || resolved === 'nainai-dark') {
+  if (resolved === 'nainai') {
     base.token = {
       ...base.token,
       colorTextLightSolid: v['nn-ink'],
