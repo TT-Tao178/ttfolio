@@ -37,7 +37,7 @@ export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases/l
 
 /** settings 表的键（type_safe 常量） */
 export const SETTING_KEYS = {
-  theme: 'theme', // light | dark | oled（电红色发光） | cyberpunk（赛博朋克） | sketch（极简手绘） | glass（流光玻璃） | nainai（奶蛙主题） | nainai-dark（奶蛙主题 · 夜） | system；清单见 web theme/themes.ts
+  theme: 'theme', // light | dark | oled（电红色发光） | cyberpunk（赛博朋克） | sketch（极简手绘） | glass（流光玻璃） | nainai（最伟大的主题） | system；清单见 web theme/themes.ts
   density: 'density', // small | middle | large
   watchEnabled: 'watch_enabled',
   // 界面动效开关（用户点名 2026-10-24：hover/指向动画，默认开启，可在设置关闭）
