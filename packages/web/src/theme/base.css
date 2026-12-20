@@ -316,3 +316,667 @@ body {
 [data-testid='file-tree'] .ant-tree-node-content-wrapper.ant-tree-node-selected:hover {
   transform: none;
 }
+
+/* ============================================================================
+ * 奶蛙主题（手绘版）—— 仅 html[data-tt-nainai="1"] 生效；颜色一律取 tokens.ts 的
+ * --tt-* / --nn-* 变量（本文件不写死色值）。夜间是同一前缀再叠 [data-tt-dark="1"]。
+ * 手法：歪圆角（四角不对称）、铅笔细描边 + 错位硬投影、方格手账纸底、荧光笔标题、
+ * 奶蛙贴图（空状态 / 账户头像 / KPI 探头 / 上班搭子拍立得）。
+ * 组件层面对 AntD 的覆盖统一用 !important：AntD 5 的 cssinjs 选择器特异度较高，
+ * 且多处容器带内联背景/边框；规则全部限定在 data-tt-nainai 下，不影响其他主题。
+ * ========================================================================== */
+
+/* ------------------------------ 画布与区域壳 ------------------------------ */
+html[data-tt-nainai='1'] .tt-region-main {
+  background-image: var(--nn-paper) !important;
+  background-size: var(--nn-paper-size) !important;
+}
+html[data-tt-nainai='1'] .tt-region-topbar {
+  background: var(--nn-topbar-bg) !important;
+  border-bottom: 1.5px dashed var(--tt-split) !important;
+}
+html[data-tt-nainai='1'] .tt-region-pathbar {
+  background: var(--nn-pathbar-bg) !important;
+  border-bottom: 1.5px solid var(--tt-border) !important;
+}
+html[data-tt-nainai='1'] .tt-region-rail {
+  background: var(--nn-rail-bg) !important;
+  border-right: 1.5px solid var(--tt-border) !important;
+}
+html[data-tt-nainai='1'] .tt-region-rail .tt-rail-btn {
+  border: 1.5px solid transparent;
+  border-radius: var(--nn-wobble-sm) !important;
+  color: var(--nn-rail-fg) !important;
+}
+html[data-tt-nainai='1'] .tt-region-rail .tt-rail-btn:hover {
+  background: var(--tt-primary-bg) !important;
+  border-color: var(--tt-border);
+  color: var(--tt-text) !important;
+}
+html[data-tt-nainai='1'] .tt-region-rail .tt-rail-btn.tt-rail-btn-active {
+  background: var(--tt-primary) !important;
+  border-color: var(--nn-pencil);
+  color: var(--nn-ink) !important;
+  box-shadow: 2px 2px 0 var(--nn-pencil-shadow);
+}
+html[data-tt-nainai='1'] .tt-region-rail .tt-rail-btn.tt-rail-btn-active:hover {
+  background: var(--nn-yellow-bright) !important;
+  color: var(--nn-ink) !important;
+}
+html[data-tt-nainai='1'] .tt-region-statusbar {
+  background: var(--nn-statusbar-bg) !important;
+  border-top: 1.5px solid var(--tt-border) !important;
+  opacity: 1 !important;
+}
+html[data-tt-nainai='1'] .tt-region-statusbar > span:first-child > i {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: var(--nn-eye-lit) !important;
+  box-shadow: 0 0 0 1.5px var(--nn-eye);
+}
+
+/* ------------------------------ 按钮 -------------------------------------- */
+html[data-tt-nainai='1'] .ant-btn {
+  border: 1.5px solid var(--tt-border) !important;
+  border-radius: var(--nn-wobble-sm) !important;
+  font-weight: 600;
+  box-shadow: 1.5px 2px 0 var(--nn-pencil-shadow) !important;
+  color: var(--tt-text) !important;
+  background: var(--tt-container-bg) !important;
+}
+html[data-tt-nainai='1'] .ant-btn:not(:disabled):not(.ant-btn-disabled):not(.ant-btn-dangerous):not(.ant-btn-color-dangerous):hover {
+  color: var(--tt-text) !important;
+  background: var(--tt-primary-bg) !important;
+  border-color: var(--tt-border) !important;
+}
+html[data-tt-nainai='1'] .ant-btn:not(:disabled):active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--nn-pencil-shadow) !important;
+}
+/* 主按钮：柠檬黄底 + 深棕铅笔线 + 错位硬投影；hover 微微抬起歪一点，按下压平 */
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-primary.ant-btn-variant-solid,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-primary {
+  background: var(--tt-primary) !important;
+  border-color: var(--nn-pencil) !important;
+  color: var(--nn-ink) !important;
+  box-shadow: 2px 3px 0 var(--nn-btn-shadow) !important;
+}
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-primary.ant-btn-variant-solid:not(:disabled):hover,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-primary:not(:disabled):hover {
+  background: var(--nn-yellow-bright) !important;
+  border-color: var(--nn-pencil) !important;
+  color: var(--nn-ink) !important;
+  transform: translate(-1px, -1px) rotate(-0.4deg);
+  box-shadow: 3px 4px 0 var(--nn-btn-shadow) !important;
+}
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-primary.ant-btn-variant-solid:not(:disabled):active,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-primary:not(:disabled):active {
+  background: var(--tt-primary) !important;
+  border-color: var(--nn-pencil) !important;
+  color: var(--nn-ink) !important;
+  transform: translate(2px, 2px);
+  box-shadow: none !important;
+}
+/* 文字/链接按钮：无框无投影，hover 只铺一层淡柠檬 */
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-default.ant-btn-variant-text,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-default.ant-btn-variant-link,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-text,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-link {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--tt-text) !important;
+}
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-link.ant-btn-variant-link,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-link {
+  color: var(--nn-link) !important;
+}
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-default.ant-btn-variant-text:not(:disabled):hover,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-text:not(:disabled):hover {
+  background: var(--tt-primary-bg) !important;
+  border-color: var(--tt-primary-border) !important;
+  color: var(--tt-text) !important;
+  box-shadow: none !important;
+  transform: none;
+}
+html[data-tt-nainai='1'] .ant-btn:disabled,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-disabled {
+  box-shadow: none !important;
+  opacity: 0.5;
+}
+/* 顶栏品牌钮：只是图标容器，不要手绘框 */
+html[data-tt-nainai='1'] [data-testid='brand-mark'] {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+}
+/* 顶栏搜索 pill：手账搜索条 */
+html[data-tt-nainai='1'] [data-testid='palette-btn'] {
+  background: var(--tt-container-bg) !important;
+  border: 1.5px solid var(--tt-border) !important;
+  border-radius: var(--nn-wobble) !important;
+  box-shadow: 2px 2px 0 var(--nn-hard) !important;
+  color: var(--tt-text-2) !important;
+  font-weight: 500;
+}
+html[data-tt-nainai='1'] [data-testid='palette-btn']:not(:disabled):hover {
+  background: var(--tt-primary-bg) !important;
+  border-color: var(--nn-pencil) !important;
+  color: var(--tt-text) !important;
+}
+
+/* ------------------------------ 卡片 / 统计 -------------------------------- */
+html[data-tt-nainai='1'] .ant-card {
+  background: var(--tt-container-bg);
+  border: 1.75px solid var(--tt-border);
+  border-radius: var(--nn-wobble);
+  box-shadow: 2px 3px 0 var(--nn-hard);
+}
+html[data-tt-nainai='1'] .ant-card.ant-card-hoverable:hover {
+  border-color: var(--tt-border);
+  box-shadow: 3px 4px 0 var(--nn-hard);
+}
+html[data-tt-nainai='1'] .ant-card .ant-card-head {
+  background: var(--nn-card-head);
+  border-bottom: 1.5px dashed var(--tt-split);
+  border-radius: var(--nn-head-wobble);
+  color: var(--tt-text);
+  font-weight: 800;
+  min-height: 38px;
+}
+html[data-tt-nainai='1'] .ant-card .ant-card-head-title {
+  font-weight: 800;
+}
+html[data-tt-nainai='1'] .ant-card.ant-card-small > .ant-card-body {
+  padding: 12px 14px;
+}
+/* KPI 卡：顶部淡柠檬渐变，标题棕字加粗、数字黑体加粗 */
+html[data-tt-nainai='1'] [data-testid='dashboard'] .ant-card:has(.ant-statistic) {
+  background: var(--nn-kpi-bg);
+}
+html[data-tt-nainai='1'] [data-testid='dashboard'] .ant-card:has(.ant-statistic):hover {
+  box-shadow: 3px 4px 0 var(--nn-hard);
+}
+html[data-tt-nainai='1'] .ant-statistic .ant-statistic-title {
+  color: var(--nn-kpi-title);
+  font-weight: 600;
+}
+html[data-tt-nainai='1'] .ant-statistic .ant-statistic-content {
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+/* 项目卡：hover 轻抬微歪；选中态保留柠檬圈 */
+html[data-tt-nainai='1'][data-tt-effects='1'] [data-testid='project-card']:hover {
+  transform: translateY(-2px) rotate(-0.6deg);
+  box-shadow: 4px 5px 0 var(--nn-hard), 0 14px 24px var(--nn-pop-shadow);
+}
+html[data-tt-nainai='1'][data-tt-effects='1'] [data-testid='project-card']:active {
+  transform: translate(1px, 1px) rotate(0deg);
+  box-shadow: 1px 1px 0 var(--nn-hard);
+}
+
+/* ------------------------------ 标签 / 输入 / 分段 -------------------------- */
+html[data-tt-nainai='1'] .ant-tag {
+  border-radius: var(--nn-wobble-sm);
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-tag:not([class*='ant-tag-']) {
+  border: 1.25px solid var(--tt-border);
+  background: var(--tt-container-bg);
+  color: var(--tt-text);
+}
+html[data-tt-nainai='1'] .ant-tag.ant-tag-blue,
+html[data-tt-nainai='1'] .ant-tag.ant-tag-processing,
+html[data-tt-nainai='1'] .ant-tag.ant-tag-geekblue {
+  background: var(--tt-primary);
+  border-color: var(--nn-pencil);
+  color: var(--nn-ink);
+}
+html[data-tt-nainai='1'] .ant-input:not(.ant-input-borderless),
+html[data-tt-nainai='1'] .ant-input-affix-wrapper,
+html[data-tt-nainai='1'] .ant-input-number,
+html[data-tt-nainai='1'] .ant-picker,
+html[data-tt-nainai='1'] .ant-select .ant-select-selector {
+  border: 1.5px solid var(--tt-border) !important;
+  border-radius: var(--nn-wobble-sm) !important;
+  background: var(--tt-container-bg) !important;
+  color: var(--tt-text);
+  font-weight: 500;
+}
+html[data-tt-nainai='1'] .ant-input-affix-wrapper .ant-input,
+html[data-tt-nainai='1'] .ant-input-affix-wrapper .ant-input-borderless {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+}
+html[data-tt-nainai='1'] .ant-input:not(.ant-input-borderless):not(.ant-input-affix-wrapper .ant-input):hover,
+html[data-tt-nainai='1'] .ant-input-affix-wrapper:hover,
+html[data-tt-nainai='1'] .ant-input-number:hover,
+html[data-tt-nainai='1'] .ant-picker:hover,
+html[data-tt-nainai='1'] .ant-select:not(.ant-select-disabled):hover .ant-select-selector {
+  border-color: var(--nn-pencil) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tt-primary) 30%, transparent) !important;
+}
+html[data-tt-nainai='1'] .ant-input:not(.ant-input-borderless):focus,
+html[data-tt-nainai='1'] .ant-input-affix-wrapper-focused,
+html[data-tt-nainai='1'] .ant-input-number-focused,
+html[data-tt-nainai='1'] .ant-picker-focused,
+html[data-tt-nainai='1'] .ant-select-focused .ant-select-selector {
+  border-color: var(--nn-pencil) !important;
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--tt-primary) 75%, transparent) !important;
+}
+html[data-tt-nainai='1'] .ant-btn.ant-btn-color-default.ant-btn-variant-outlined.ant-btn-icon-only,
+html[data-tt-nainai='1'] .ant-btn.ant-btn-default.ant-btn-icon-only {
+  border-radius: var(--nn-wobble-sm) !important;
+}
+html[data-tt-nainai='1'] .ant-segmented {
+  background: var(--tt-fill);
+  border: 1.5px solid var(--tt-split);
+  border-radius: var(--nn-wobble);
+  padding: 3px;
+}
+html[data-tt-nainai='1'] .ant-segmented .ant-segmented-item {
+  border-radius: var(--nn-wobble);
+  font-weight: 600;
+}
+html[data-tt-nainai='1'] .ant-segmented .ant-segmented-item-selected,
+html[data-tt-nainai='1'] .ant-segmented .ant-segmented-thumb {
+  background: var(--tt-primary);
+  color: var(--nn-ink);
+  font-weight: 700;
+  box-shadow: 1.5px 1.5px 0 var(--nn-pencil-shadow);
+}
+
+/* ------------------------------ 侧栏菜单 ---------------------------------- */
+html[data-tt-nainai='1'] [data-testid='sidebar'] .ant-menu,
+html[data-tt-nainai='1'] [data-testid='sidebar'] .ant-menu-sub {
+  background: transparent !important;
+  color: var(--nn-menu-fg);
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item {
+  border-radius: var(--nn-wobble-sm);
+  font-weight: 500;
+  color: var(--nn-menu-fg);
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item .anticon {
+  color: var(--nn-menu-ic);
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item:not(.ant-menu-item-selected):hover {
+  background: var(--tt-primary-bg) !important;
+  color: var(--nn-ink);
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item:not(.ant-menu-item-selected):hover .anticon {
+  color: var(--nn-menu-hover-ic);
+}
+/* 选中项：马克笔涂过的柠檬黄歪圆角色块 */
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item.ant-menu-item-selected {
+  background: var(--tt-primary) !important;
+  color: var(--nn-ink) !important;
+  font-weight: 700;
+  border-radius: var(--nn-wobble) !important;
+  box-shadow: 2px 2px 0 var(--nn-pencil-shadow) !important;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item.ant-menu-item-selected:hover {
+  background: var(--nn-yellow-bright) !important;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item.ant-menu-item-selected .anticon {
+  color: inherit;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item-group-title {
+  color: var(--tt-border);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+html[data-tt-nainai='1'][data-tt-dark='1'] .ant-menu-light .ant-menu-item-group-title {
+  color: var(--nn-yellow-bright);
+}
+html[data-tt-nainai='1'] .tt-side-label {
+  color: var(--tt-border);
+  opacity: 1;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+html[data-tt-nainai='1'][data-tt-dark='1'] .tt-side-label {
+  color: var(--nn-yellow-bright);
+}
+
+/* ------------------------------ 下拉 / 弹窗 / 浮层 -------------------------- */
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu,
+html[data-tt-nainai='1'] .ant-select-dropdown {
+  background: var(--tt-container-bg) !important;
+  border: 1.75px solid var(--tt-border);
+  border-radius: var(--nn-wobble) !important;
+  box-shadow: 3px 4px 0 var(--nn-hard), 0 10px 20px var(--nn-pop-shadow) !important;
+  padding: 6px;
+}
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu-item,
+html[data-tt-nainai='1'] .ant-select-dropdown .ant-select-item-option {
+  border-radius: var(--nn-wobble-sm);
+  font-weight: 600;
+  color: var(--tt-text);
+}
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled):hover,
+html[data-tt-nainai='1'] .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: var(--tt-primary-bg) !important;
+}
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu-item-selected,
+html[data-tt-nainai='1'] .ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--tt-primary) !important;
+  color: var(--nn-ink) !important;
+  font-weight: 800;
+  box-shadow: 1.5px 1.5px 0 var(--nn-pencil-shadow);
+}
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu-item-selected:hover {
+  background: var(--nn-yellow-bright) !important;
+}
+html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu-item-divider {
+  background: var(--tt-split);
+  border-color: var(--tt-split);
+}
+/* 自绘右键菜单（侧栏 / 项目卡 / 表格行）：固定定位 + 内联底色，这里统一成手账纸卡 */
+html[data-tt-nainai='1'] [data-testid='sidebar-ctx-menu'],
+html[data-tt-nainai='1'] [data-testid='project-ctx-menu'],
+html[data-tt-nainai='1'] [data-testid='table-row-ctx-menu'] {
+  background: var(--tt-container-bg) !important;
+  border: 1.75px solid var(--tt-border);
+  border-radius: var(--nn-wobble) !important;
+  box-shadow: 3px 4px 0 var(--nn-hard), 0 10px 20px var(--nn-pop-shadow) !important;
+  padding: 6px !important;
+}
+html[data-tt-nainai='1'] .ant-modal .ant-modal-content {
+  background: var(--tt-container-bg) !important;
+  border: 1.75px solid var(--tt-border);
+  border-radius: var(--nn-wobble) !important;
+  box-shadow: 4px 5px 0 var(--nn-hard), 0 18px 36px var(--nn-modal-shadow) !important;
+}
+html[data-tt-nainai='1'] .ant-modal .ant-modal-header {
+  background: transparent;
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-modal .ant-modal-title {
+  color: var(--tt-text);
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-message-notice-content,
+html[data-tt-nainai='1'] .ant-notification-notice {
+  background: var(--tt-container-bg);
+  border: 1.5px solid var(--tt-border);
+  border-radius: var(--nn-wobble-sm) !important;
+  box-shadow: 2px 2px 0 var(--nn-pencil-shadow);
+  color: var(--tt-text);
+  font-weight: 600;
+}
+
+/* ------------------------------ 项目页页签 / 文件树 ------------------------- */
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-nav::before {
+  border-bottom: 1.5px dashed var(--tt-split) !important;
+}
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-tab {
+  border-radius: var(--nn-tab-wobble);
+  padding: 4px 10px;
+  font-weight: 600;
+}
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-tab:hover {
+  background: var(--tt-primary-bg);
+  color: var(--tt-text);
+}
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-tab.ant-tabs-tab-active {
+  background: var(--tt-primary-bg);
+  font-weight: 800;
+}
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--tt-text) !important;
+  text-shadow: none;
+}
+html[data-tt-nainai='1'] [data-testid='project-tabs'] .ant-tabs-ink-bar {
+  height: 4px !important;
+  border-radius: 999px;
+  background: var(--tt-primary) !important;
+  box-shadow: 0 0 0 1.5px var(--tt-border);
+}
+html[data-tt-nainai='1'] [data-testid='file-tree'] .ant-tree-node-content-wrapper {
+  border-radius: var(--nn-wobble-sm);
+}
+html[data-tt-nainai='1'] [data-testid='file-tree'] .ant-tree-node-content-wrapper:hover {
+  background: var(--tt-primary-bg);
+}
+html[data-tt-nainai='1'] [data-testid='file-tree'] .ant-tree-node-content-wrapper.ant-tree-node-selected {
+  background: var(--tt-primary);
+  color: var(--nn-ink);
+  box-shadow: 2px 2px 0 var(--nn-pencil-shadow);
+}
+html[data-tt-nainai='1'] [data-testid='file-tree'] .ant-tree-node-content-wrapper.ant-tree-node-selected:hover {
+  background: var(--nn-yellow-bright);
+}
+html[data-tt-nainai='1'] [data-testid='file-tree'] .ant-tree-treenode:has(.ant-tree-node-selected) {
+  border-radius: var(--nn-wobble-sm);
+}
+
+/* ------------------------------ 表格 / 描述 / 其它 AntD --------------------- */
+html[data-tt-nainai='1'] .ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--nn-card-head);
+  border-bottom: 1.5px dashed var(--tt-split);
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-table-wrapper .ant-table-tbody > tr > td {
+  border-bottom: 1.5px dashed var(--tt-split);
+}
+html[data-tt-nainai='1'] .ant-descriptions .ant-descriptions-view {
+  border-radius: var(--nn-wobble-sm);
+  overflow: hidden;
+}
+html[data-tt-nainai='1'] .ant-switch:not(.ant-switch-checked) {
+  background: var(--nn-switch-off);
+  box-shadow: inset 0 0 0 1.5px var(--tt-border);
+}
+html[data-tt-nainai='1'] .ant-switch.ant-switch-checked {
+  background: var(--tt-primary);
+  box-shadow: inset 0 0 0 1.5px var(--nn-pencil), 1px 1px 0 var(--nn-pencil-shadow);
+}
+html[data-tt-nainai='1'] .ant-pagination .ant-pagination-item {
+  border-radius: var(--nn-wobble-sm);
+}
+html[data-tt-nainai='1'] .ant-pagination .ant-pagination-item-active {
+  background: var(--tt-primary);
+  border-color: var(--nn-pencil);
+}
+html[data-tt-nainai='1'] .ant-pagination .ant-pagination-item-active a {
+  color: var(--nn-ink) !important;
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-collapse .ant-collapse-item {
+  border-radius: var(--nn-wobble-sm);
+}
+html[data-tt-nainai='1'] .ant-typography a,
+html[data-tt-nainai='1'] a {
+  color: var(--nn-link);
+}
+
+/* ------------------------------ 荧光笔标题 -------------------------------- */
+html[data-tt-nainai='1'] [data-testid='dashboard'] h4.ant-typography,
+html[data-tt-nainai='1'] [data-testid='settings-page'] h4.ant-typography {
+  display: inline-block;
+  margin-left: -6px;
+  padding: 0 6px 1px;
+  border-radius: 8px 4px 10px 5px;
+  background: var(--nn-highlight);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+/* ------------------------------ 编辑器纸面 -------------------------------- */
+/* 语法配色仍由「代码配色」classic/warm/neon 控制，这里只把编辑器底/行号槽换成纸面底色 */
+html[data-tt-nainai='1'] .cm-editor {
+  background-color: var(--nn-code-bg) !important;
+}
+html[data-tt-nainai='1'] .cm-editor .cm-gutters {
+  background-color: var(--nn-code-bg) !important;
+  color: var(--tt-border) !important;
+  border: none;
+}
+
+/* ------------------------------ 终端面板（深可可底） ----------------------- */
+html[data-tt-nainai='1'] [data-testid='terminal-panel'] {
+  background: var(--nn-term-bg) !important;
+  border-top: 2px dashed var(--tt-border) !important;
+  color: var(--nn-term-fg);
+}
+
+/* ------------------------------ 细节 -------------------------------------- */
+html[data-tt-nainai='1'] ::selection {
+  background: var(--nn-sel-bg);
+  color: var(--nn-ink);
+}
+html[data-tt-nainai='1'] ::-webkit-scrollbar-thumb {
+  background: var(--nn-scroll);
+  border-radius: 999px;
+}
+html[data-tt-nainai='1'] .tt-crumb-link:hover {
+  background: var(--tt-primary-bg);
+}
+
+/* ------------------------------ 奶蛙贴图 ---------------------------------- */
+/* 1) 「上班搭子」拍立得（工作台标题栏，顶部一小段和纸胶带） */
+.nn-polaroid {
+  display: none;
+}
+html[data-tt-nainai='1'] .nn-polaroid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  position: relative;
+  margin-right: 6px;
+  padding: 4px 4px 1px;
+  background: var(--nn-polaroid-bg);
+  border: 1.75px solid var(--tt-border);
+  border-radius: 10px 14px 9px 12px;
+  box-shadow: 2px 3px 0 var(--nn-pencil-shadow);
+  transform: rotate(-3deg);
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+html[data-tt-nainai='1'] .nn-polaroid::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 28px;
+  height: 12px;
+  background: var(--nn-tape);
+  border: 1px solid var(--nn-tape-border);
+  border-radius: 2px;
+  transform: translateX(-50%) rotate(3deg);
+}
+html[data-tt-nainai='1'] .nn-polaroid i {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  background: var(--nn-wa-adult-work) center / cover no-repeat;
+}
+html[data-tt-nainai='1'] .nn-polaroid span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 0 2px;
+  color: var(--nn-polaroid-cap);
+}
+
+/* 2) 侧栏底部账户条：头像换成成年奶蛙侧脸，框沿探出站立奶蛙 */
+html[data-tt-nainai='1'] [data-testid='sidebar'] > div:has(> [data-testid='account-bar']) {
+  border-top: 1.5px dashed var(--tt-split) !important;
+}
+html[data-tt-nainai='1'] [data-testid='account-bar'] {
+  position: relative;
+  margin-right: 46px;
+  min-height: 42px;
+  border-radius: var(--nn-wobble-sm) !important;
+}
+html[data-tt-nainai='1'] [data-testid='account-bar'] > span:first-child {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 7px !important;
+  font-size: 0 !important;
+  color: transparent !important;
+  background-color: var(--tt-container-bg) !important;
+  background-image: var(--nn-wa-adult-side) !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: cover !important;
+  box-shadow: 0 0 0 2px var(--tt-border), 2px 2px 0 2px var(--nn-hard);
+}
+html[data-tt-nainai='1'] [data-testid='account-bar']::after {
+  content: '';
+  position: absolute;
+  right: -46px;
+  bottom: calc(100% - 12px);
+  width: 64px;
+  height: 64px;
+  background: var(--nn-wa-stand) center / contain no-repeat;
+  transform: rotate(4deg);
+  transform-origin: bottom center;
+  filter: drop-shadow(2px 3px 0 var(--nn-mascot-shadow));
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* 3) KPI 最后一卡（平均分析耗时）右上角：眨眼奶蛙探头（框外贴纸） */
+html[data-tt-nainai='1'] [data-testid='dashboard'] [data-testid='kpi-noarch'] + .ant-card {
+  position: relative;
+}
+html[data-tt-nainai='1'] [data-testid='dashboard'] [data-testid='kpi-noarch'] + .ant-card::after {
+  content: '';
+  position: absolute;
+  right: -10px;
+  top: -30px;
+  width: 68px;
+  height: 68px;
+  background: var(--nn-wa-blink) center / contain no-repeat;
+  transform: rotate(6deg);
+  filter: drop-shadow(2px 3px 0 var(--nn-mascot-shadow));
+  pointer-events: none;
+}
+
+/* 4) 各空状态：AntD Empty 的默认插画换成奶蛙贴图，按所在页签换不同姿势 */
+html[data-tt-nainai='1'] .ant-empty .ant-empty-image {
+  display: none;
+}
+html[data-tt-nainai='1'] .ant-empty::before {
+  content: '';
+  display: block;
+  width: 104px;
+  height: 104px;
+  margin: 0 auto 8px;
+  background: var(--nn-wa-read) center / contain no-repeat;
+  filter: drop-shadow(2px 3px 0 var(--nn-mascot-shadow));
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='archives'] .ant-empty::before {
+  width: 132px;
+  height: 132px;
+  background-image: var(--nn-wa-stand);
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='docs'] .ant-empty::before {
+  width: 132px;
+  height: 132px;
+  background-image: var(--nn-wa-read);
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='live'] .ant-empty::before {
+  background-image: var(--nn-wa-doze);
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='repo'] .ant-empty::before {
+  width: 112px;
+  height: 112px;
+  background-image: var(--nn-wa-blink);
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='media'] .ant-empty::before {
+  background-image: var(--nn-wa-egg);
+}
+html[data-tt-nainai='1'] [data-testid='project-subtab'][data-active='files'] .ant-empty::before {
+  background-image: var(--nn-wa-note);
+}
