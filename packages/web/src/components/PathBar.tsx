@@ -13,7 +13,7 @@ import React from 'react';
 import { navAvailability, useAppStore, type Tab, type TabLocation } from '@/app/store';
 import { useSettings } from '@/app/settings';
 import { useQueryClient } from '@tanstack/react-query';
-import { SEMANTIC } from '@/theme/tokens';
+import { SEMANTIC, THEME_OPTIONS } from '@/theme/tokens';
 
 export function PathBar(): React.JSX.Element {
   // 按字段订阅（体检 P2：全量订阅会被无关状态变化连带重渲染）
@@ -68,15 +68,10 @@ export function PathBar(): React.JSX.Element {
   const backTarget = neighborSummary('back');
   const forwardTarget = neighborSummary('forward');
 
+  // 主题下拉：清单取自 THEME_OPTIONS（与设置页外观分段、命令循环切换同一来源）——
+  // 之前这里手写了一份子集，流光玻璃等主题只出现在设置页、下拉里选不到。
   const themeMenu = {
-    items: [
-      { key: 'light', label: '浅色（默认）' },
-      { key: 'dark', label: '深色' },
-      { key: 'oled', label: '电红色发光' },
-      { key: 'cyberpunk', label: '赛博朋克' },
-      { key: 'sketch', label: '极简手绘' },
-      { key: 'system', label: '跟随系统' },
-    ],
+    items: THEME_OPTIONS.map((o) => ({ key: o.value, label: o.label })),
     selectable: true,
     selectedKeys: [settings.theme],
     onClick: (e: { key: string }) => setSetting('theme', e.key),
@@ -105,7 +100,7 @@ export function PathBar(): React.JSX.Element {
 
   return (
     <div
-      className="tt-glass-surface"
+      className="tt-glass-surface tt-region-pathbar"
       style={{
         display: 'flex',
         alignItems: 'center',
