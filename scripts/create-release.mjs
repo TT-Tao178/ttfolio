@@ -135,9 +135,6 @@ if (found.code === 200 && typeof found.json.id === 'number') {
 const r = api('POST', 'https://api.github.com/repos/TT-Tao178/ttfolio/releases', payload);
 console.log('http', r.code, 'POST', r.json.html_url ?? JSON.stringify(r.json).slice(0, 200));
 if (r.code === 201) {
-  console.log(
-    `下一步：上传安装包后跑体检\n` +
-      `  node scripts/verify-release.mjs ${version} --wait 600`,
-  );
+  console.log(`下一步：上传安装包后跑体检\n` + `  node scripts/verify-release.mjs ${version} --wait 600`);
 }
 process.exit(r.code === 201 ? 0 : 1);
