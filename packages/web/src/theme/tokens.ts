@@ -608,6 +608,8 @@ export function antdThemeConfig(resolved: ResolvedTheme): ThemeConfig {
       colorLink: v['nn-link'],
       colorPrimaryText: v['nn-link'],
       colorBgElevated: v['tt-container-bg'],
+      // 气泡提示底色随奶白纸卡（默认深色底会配墨棕字看不清），边框/歪圆角由 base.css 补
+      colorBgSpotlight: v['tt-container-bg'],
     };
   }
   // glass：玻璃化交给 themeVarsCss 的 glassRules（CSS 直控 Card/Modal/Table 底色与 blur）
