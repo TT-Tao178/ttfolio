@@ -347,7 +347,7 @@ export function Dashboard(): React.JSX.Element {
           </div>
         )}
 
-        {/* 项目区：flex:1 吃掉剩余高度，分页器恒贴本区底部 */}
+        {/* 项目区（分页条已移出滚动区，固定在页面底部） */}
         <div ref={projectsSectionRef} style={{ marginTop: 16, scrollMarginTop: 8 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
             <Typography.Title level={5} style={{ margin: 0 }}>
@@ -412,44 +412,28 @@ export function Dashboard(): React.JSX.Element {
               </Empty>
             </Card>
           ) : (
-            <>
-              <div
-                data-testid="dashboard-project-grid"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                  gap: 16,
-                }}
-              >
-                {pageItems.map((p) => (
-                  <ProjectCard
-                    key={p.id}
-                    p={p}
-                    onOpen={() => openProject(p)}
-                    onPin={() => pin.mutate(p)}
-                    onAnalyze={() => analyze.mutate([p.id])}
-                    selected={selectedIds.includes(p.id)}
-                    selectMode={selectMode}
-                    onToggleSelect={(opts) => toggleSelect(p.id, opts)}
-                    dragIds={selectMode === true && selectedIds.includes(p.id) ? selectedIds : [p.id]}
-                  />
-                ))}
-              </div>
-              <div
-                data-testid="dashboard-project-pagination"
-                style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}
-              >
-                <Pagination
-                  current={page}
-                  pageSize={PAGE_SIZE}
-                  total={total}
-                  onChange={(next) => setPage(next)}
-                  hideOnSinglePage
-                  showSizeChanger={false}
-                  showTotal={(n) => `共 ${n} 个项目`}
+            <div
+              data-testid="dashboard-project-grid"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                gap: 16,
+              }}
+            >
+              {pageItems.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  p={p}
+                  onOpen={() => openProject(p)}
+                  onPin={() => pin.mutate(p)}
+                  onAnalyze={() => analyze.mutate([p.id])}
+                  selected={selectedIds.includes(p.id)}
+                  selectMode={selectMode}
+                  onToggleSelect={(opts) => toggleSelect(p.id, opts)}
+                  dragIds={selectMode === true && selectedIds.includes(p.id) ? selectedIds : [p.id]}
                 />
-              </div>
-            </>
+              ))}
+            </div>
           )}
         </div>
 
@@ -536,6 +520,28 @@ export function Dashboard(): React.JSX.Element {
           </Card>
         )}
       </div>
+      {/* 分页条：固定在滚动区底部（不随卡片增减/滚动跑位）；与选择条同层停靠，不压内容 */}
+      {total > PAGE_SIZE && (
+        <div
+          data-testid="dashboard-project-pagination"
+          style={{
+            flexShrink: 0,
+            display: 'flex',
+            justifyContent: 'center',
+            padding: '8px 0 4px',
+            borderTop: `1px solid ${SEMANTIC.split}`,
+          }}
+        >
+          <Pagination
+            current={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onChange={(next) => setPage(next)}
+            showSizeChanger={false}
+            showTotal={(n) => `共 ${n} 个项目`}
+          />
+        </div>
+      )}
       {/* 选择模式底条：停靠在滚动区之下（不压内容，与 Workbench 卡片墙同范式） */}
       {selectMode && (
         <BatchActionBar
