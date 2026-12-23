@@ -115,12 +115,30 @@ export class WatcherManager {
   }
 
   unwatch(projectId: string): void {
+    void this.stop(projectId);
+  }
+
+  /**
+   * 摘监听并等待底层 chokidar 句柄真正释放。
+   * Windows 上 chokidar 仍持有目录句柄时，紧接着对目录 rename/移入回收站会报 EBUSY
+   * 「文件被其他程序占用」——删除项目目录前必须走这个异步版本。
+   */
+  async unwatchAndWait(projectId: string): Promise<void> {
+    await this.stop(projectId);
+  }
+
+  private stop(projectId: string): Promise<void> {
     const w = this.watches.get(projectId);
-    if (w === undefined) return;
-    void w.watcher.close();
+    if (w === undefined) return Promise.resolve();
+    // 先同步摘表并清定时器：unwatch 后 isWatching 立即为 false，残留 flush 也不会再发事件
+    this.watches.delete(projectId);
     if (w.timer !== null) clearTimeout(w.timer);
     if (w.gitTimer !== null) clearTimeout(w.gitTimer);
-    this.watches.delete(projectId);
+    try {
+      return w.watcher.close().catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
   }
 
   unwatchAll(): void {
