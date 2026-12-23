@@ -626,6 +626,35 @@ html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item.ant-menu-item-selected:h
 html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item.ant-menu-item-selected .anticon {
   color: inherit;
 }
+/* 可折叠分组（集合/未分配等）：全局选中规则用 --tt-primary 当文字色，奶蛙主色是柠檬黄，
+   黄字落在米黄底上根本看不清——这里统一改回墨棕 + 浅黄底，悬停/展开/选中都可读 */
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title .anticon {
+  border-radius: var(--nn-wobble-sm);
+  color: var(--nn-menu-fg) !important;
+  font-weight: 500;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title .anticon {
+  color: var(--nn-menu-ic) !important;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title:hover,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title:active,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-selected > .ant-menu-submenu-title,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-open > .ant-menu-submenu-title {
+  background: var(--tt-primary-bg) !important;
+  color: var(--nn-ink) !important;
+  font-weight: 700;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title:hover .anticon,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-title:active .anticon,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-selected > .ant-menu-submenu-title .anticon,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-open > .ant-menu-submenu-title .anticon {
+  color: var(--nn-menu-hover-ic) !important;
+}
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-selected > .ant-menu-submenu-title .anticon,
+html[data-tt-nainai='1'] .ant-menu-light .ant-menu-submenu-open > .ant-menu-submenu-title .anticon {
+  color: var(--nn-ink) !important;
+}
 html[data-tt-nainai='1'] .ant-menu-light .ant-menu-item-group-title {
   color: var(--tt-border);
   font-weight: 800;
@@ -639,6 +668,19 @@ html[data-tt-nainai='1'] .tt-side-label {
 }
 
 /* ------------------------------ 下拉 / 弹窗 / 浮层 -------------------------- */
+/* 气泡提示 Tooltip：AntD 用 colorTextLightSolid 当提示文字色——奶蛙把它改成了墨棕（主按钮
+   黄底需要深字），结果深色气泡配墨棕字看不清。这里改成奶白纸卡 + 墨棕字 + 铅笔描边 */
+html[data-tt-nainai='1'] .ant-tooltip .ant-tooltip-inner {
+  background: var(--tt-container-bg) !important;
+  color: var(--nn-ink) !important;
+  border: 1.5px solid var(--tt-border);
+  border-radius: var(--nn-wobble-sm) !important;
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--nn-pencil-shadow);
+}
+html[data-tt-nainai='1'] .ant-tooltip .ant-tooltip-arrow::before {
+  background: var(--tt-container-bg) !important;
+}
 html[data-tt-nainai='1'] .ant-dropdown .ant-dropdown-menu,
 html[data-tt-nainai='1'] .ant-select-dropdown {
   background: var(--tt-container-bg) !important;
