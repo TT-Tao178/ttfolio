@@ -98,6 +98,8 @@ export function AddProjectModal({
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
       onClose();
       setText('');
+      setParentPath('');
+      setChildren([]);
     },
     onError: (e) => {
       // 盘符根目录护栏：服务端拒收并说明代价，用户确认后带 confirmRoot 重提
@@ -284,6 +286,7 @@ export function AddProjectModal({
                 type="primary"
                 size="small"
                 style={{ marginTop: 8 }}
+                disabled={children.filter((c) => c.checked && !c.registered).length === 0}
                 onClick={() =>
                   add.mutate({
                     parentPath,
