@@ -68,6 +68,8 @@ export function BatchActionBar({
       // 移除登记/归档会改变侧栏集合计数（2026-10-31 报障）：集合失效与 CollectionAddMembersModal 同款双失效
       if (vars.action === 'unregister' || vars.action === 'archive' || vars.action === 'unarchive') {
         await queryClient.invalidateQueries({ queryKey: ['collections'] });
+        // 移除登记同时清掉项目的标签成员行，标签计数需同步刷新
+        if (vars.action === 'unregister') await queryClient.invalidateQueries({ queryKey: ['tags'] });
       }
       const label = ACTION_LABELS[vars.action] ?? vars.action;
       if (res.failed.length > 0) {
