@@ -321,7 +321,9 @@ export function getRemovedProjectByPathKey(db: Database.Database, keyArg: string
 
 /** 复活一个被移除登记的项目：清空 deleted_at，刷新路径与目录名，rev +1。
  *  归属（集合/标签）已在移除登记时清空（2026-11-03 行为反转），复活即干净落回公共池；
- *  别名/备注/头像/打开计数保留。 */
+ *  别名/备注/头像/打开计数保留。
+ *  同时复位 status='active' 与上次分析的失败标记：归档过的项目移除后再导入不应
+ *  继续藏在「已归档」视图里（重新导入就是一次新登记），旧失败提示也不该带到新分析。 */
 export function reviveProject(
   db: Database.Database,
   id: string,
@@ -331,7 +333,8 @@ export function reviveProject(
   run(
     db,
     `UPDATE projects SET deleted_at = NULL, dir_path = ?, disk_name = ?, path_ok = 1,
-       path_checked_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`,
+       path_checked_at = ?, updated_at = ?, rev = rev + 1,
+       status = 'active', analyze_partial = 0, analyze_error = NULL WHERE id = ?`,
     [data.dirPath, data.diskName, now, now, id],
   );
   return getProjectRow(db, id);
