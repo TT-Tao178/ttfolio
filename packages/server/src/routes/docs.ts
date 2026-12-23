@@ -29,8 +29,72 @@ import { getProjectRow, listProjects } from '../db/repo/projectsRepo.js';
 import { logActivity, getSetting, setSetting, recordRecentFile } from '../db/repo/metaRepo.js';
 import { resolveInProject } from '../roots.js';
 import { buildMatcher } from '../core/search.js';
+import type { CompiledIgnore } from '../core/ignore.js';
 import { currentActor } from '../core/actor.js';
 import { SETTING_KEYS } from '@ttfolio/shared';
+
+// 预览文档扩展白名单（第 40 轮）：走 /api/docs/raw 二进制通道的格式
+export const PREVIEWABLE_EXTS = ['.docx', '.pdf', '.xlsx', '.xls', '.csv'];
+const RAW_MAX_BYTES = 50 * 1024 * 1024;
+/** 项目内文档递归扫描上限：最多 8 层、500 条（与文档库浏览同量级，防大仓库拖垮列表） */
+export const DOC_SCAN_MAX_DEPTH = 8;
+export const DOC_SCAN_MAX_FILES = 500;
+
+export interface ScannedDocFile {
+  rel: string;
+  abs: string;
+}
+
+/**
+ * 递归收集目录下的文档文件（Markdown / README* / 可预览 Office 格式）。
+ * - 所有子目录都下钻：此前只认根级 docs/类目录且只下一层，教材/README.md 这类
+ *   嵌套文档完全不会出现在「项目内文档」；
+ * - 每层都走忽略规则（matcher.isHidden），node_modules/.git 等内置隐藏规则自动跳过；
+ * - 符号链接目录不下钻（防 junction 成环），点开头的隐藏目录也跳过；
+ * - includeTxt：外部挂载目录沿用旧口径，把 .txt 也算文档。
+ */
+export function collectDocFiles(
+  rootDir: string,
+  matcher: Pick<CompiledIgnore, 'isHidden'>,
+  opts: { includeTxt?: boolean } = {},
+): ScannedDocFile[] {
+  const out: ScannedDocFile[] = [];
+  const includeTxt = opts.includeTxt === true;
+  const walk = (absDir: string, relDir: string, depth: number): void => {
+    if (depth > DOC_SCAN_MAX_DEPTH || out.length >= DOC_SCAN_MAX_FILES) return;
+    let entries: fsx.FsEntry[];
+    try {
+      entries = fsx.listEntries(absDir);
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    const subdirs: Array<{ abs: string; rel: string }> = [];
+    for (const e of entries) {
+      if (out.length >= DOC_SCAN_MAX_FILES) return;
+      const abs = path.join(absDir, e.name);
+      const rel = relDir === '' ? e.name : `${relDir}/${e.name}`;
+      if (matcher.isHidden(rel)) continue;
+      if (e.isDir) {
+        if (e.isSymlink || e.name.charAt(0) === '.') continue;
+        subdirs.push({ abs, rel });
+        continue;
+      }
+      if (!e.isFile) continue;
+      const lower = e.name.toLowerCase();
+      const isDoc =
+        lower.endsWith('.md') ||
+        lower.endsWith('.markdown') ||
+        lower.indexOf('readme') === 0 ||
+        (includeTxt && lower.endsWith('.txt')) ||
+        PREVIEWABLE_EXTS.some((ext) => lower.endsWith(ext));
+      if (isDoc) out.push({ rel, abs });
+    }
+    for (const d of subdirs) walk(d.abs, d.rel, depth + 1);
+  };
+  walk(rootDir, '', 0);
+  return out;
+}
 
 // ---------- 归一化与打分（8.8） ----------
 export function normalizeName(raw: string): string {
@@ -388,95 +452,37 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
       existsOk: boolean;
       refs: number;
     }> = [];
-    // 项目内：README* / docs/**、设计文档/** / 根下 *.md
-    const docsDirs = ['docs', '设计文档', 'doc', 'Docs', 'DOCS'];
-    const mdFiles = new Map<string, { label: string }>();
-    const collectMd = (absDir: string, relDir: string, depth: number): void => {
-      if (depth > 2) return;
-      let entries: fsx.FsEntry[] = [];
-      try {
-        entries = fsx.listEntries(absDir);
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        const abs = path.join(absDir, e.name);
-        const rel = relDir === '' ? e.name : `${relDir}/${e.name}`;
-        if (matcher.isHidden(rel)) continue;
-        if (e.isDir) {
-          if (depth === 0 && docsDirs.includes(e.name)) collectMd(abs, rel, depth + 1);
-          continue;
-        }
-        if (e.isDir) continue;
-        const lower = e.name.toLowerCase();
-        const isMd = lower.endsWith('.md') || lower.endsWith('.markdown');
-        const isReadme = lower.indexOf('readme') === 0;
-        // 预览文档（第 40 轮）：Word/PDF/Excel 进文档列表，前端按扩展名分流到只读预览
-        const isPreviewable = PREVIEWABLE_EXTS.some((ext) => lower.endsWith(ext));
-        if (isMd || isReadme || isPreviewable) mdFiles.set(rel, { label: rel });
-      }
-    };
-    collectMd(row.dir_path, '', 0);
-    // （根下 docs 目录无需再扫：collectMd 在 depth 0 已对 docsDirs 递归；
-    //  原先这里再按 docsDirs 大小写变体重扫一遍，Windows 下同一目录会产生
-    //  docs/Docs/DOCS 三种前缀的重复条目——第 40 轮实测发现并移除）
+    // 项目内：递归扫描全部子目录（README* / docs/** / 任意嵌套目录下的 md、可预览文档）；
+    // 忽略规则在每层生效，symlink 目录不跟随。此前只认根级 docs 类目录一层，
+    // 教材/README.md 这类嵌套文档完全不会进入「项目内文档」。
+    const seenAbs = new Set<string>();
+    for (const f of collectDocFiles(row.dir_path, matcher)) {
+      seenAbs.add(pathKey(f.abs));
+      results.push({ path: f.rel, mountId: null, source: 'project', label: f.rel, existsOk: true, refs: 1 });
+    }
     // 引用计数（同一文档目录被多个项目挂载 → 标注"被 N 个项目引用"）
     const allMounts = listAllMounts(db);
-    for (const [rel] of mdFiles) {
-      results.push({ path: rel, mountId: null, source: 'project', label: rel, existsOk: true, refs: 1 });
-    }
     // 挂载文档
     for (const m of listMounts(db, id)) {
+      const refs = allMounts.filter((x) => pathKey(x.path) === pathKey(m.path)).length;
       const exists = fsx.exists(m.path);
       if (!exists) {
         results.push({
           path: m.path,
           mountId: m.id,
-          source: m.source === 'manual' ? 'mount' : 'mount',
+          source: 'mount',
           label: m.label ?? m.path,
           existsOk: false,
-          refs: allMounts.filter((x) => pathKey(x.path) === pathKey(m.path)).length,
+          refs,
         });
         continue;
       }
       const st = fsx.statSafe(m.path);
       if (st === null) continue;
       if (!st.isDir) {
-        results.push({
-          path: m.path,
-          mountId: m.id,
-          source: 'mount',
-          label: m.label ?? path.basename(m.path),
-          existsOk: true,
-          refs: allMounts.filter((x) => pathKey(x.path) === pathKey(m.path)).length,
-        });
-        continue;
-      }
-      // 目录挂载：扫一层 md
-      let entries: fsx.FsEntry[] = [];
-      try {
-        entries = fsx.listEntries(m.path);
-      } catch {
-        entries = [];
-      }
-      const refs = allMounts.filter((x) => pathKey(x.path) === pathKey(m.path)).length;
-      for (const e of entries) {
-        if (!e.isFile) continue;
-        const lower = e.name.toLowerCase();
-        const isDocText = lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.txt');
-        const isPreviewable = PREVIEWABLE_EXTS.some((ext) => lower.endsWith(ext));
-        if (isDocText || isPreviewable) {
-          results.push({
-            path: path.join(m.path, e.name),
-            mountId: m.id,
-            source: 'mount',
-            label: `${m.label ?? path.basename(m.path)}/${e.name}`,
-            existsOk: true,
-            refs,
-          });
-        }
-      }
-      if (entries.length === 0) {
+        // 挂载的单个文件若就在项目内，已由项目文档递归列出，不重复展示
+        if (seenAbs.has(pathKey(m.path))) continue;
+        seenAbs.add(pathKey(m.path));
         results.push({
           path: m.path,
           mountId: m.id,
@@ -485,15 +491,48 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
           existsOk: true,
           refs,
         });
+        continue;
+      }
+      // 目录挂载：递归扫描（保留旧口径把 .txt 也算文档）；与项目内文档同一套忽略规则，
+      // 同一物理文件已作为项目内文档出现时不重复列出
+      const mountLabel = m.label ?? path.basename(m.path);
+      const mountFiles = collectDocFiles(m.path, matcher, { includeTxt: true });
+      for (const f of mountFiles) {
+        const key = pathKey(f.abs);
+        if (seenAbs.has(key)) continue;
+        seenAbs.add(key);
+        results.push({
+          path: f.abs,
+          mountId: m.id,
+          source: 'mount',
+          label: `${mountLabel}/${f.rel}`,
+          existsOk: true,
+          refs,
+        });
+      }
+      if (mountFiles.length === 0) {
+        let emptyDir = false;
+        try {
+          emptyDir = fsx.listEntries(m.path).length === 0;
+        } catch {
+          emptyDir = false;
+        }
+        if (emptyDir) {
+          results.push({
+            path: m.path,
+            mountId: m.id,
+            source: 'mount',
+            label: mountLabel,
+            existsOk: true,
+            refs,
+          });
+        }
       }
     }
     return ok({ docs: results });
   });
 
   // ---- 文档内容读写（与文件同一套冲突规则，FR-6.5） ----
-  // 预览文档扩展白名单（第 40 轮）：走 /api/docs/raw 二进制通道的格式
-  const PREVIEWABLE_EXTS = ['.docx', '.pdf', '.xlsx', '.xls', '.csv'];
-  const RAW_MAX_BYTES = 50 * 1024 * 1024;
 
   app.get('/api/docs/content', async (req) => {
     const q = req.query as { projectId?: string; path?: string; mountId?: string };
