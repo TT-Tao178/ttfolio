@@ -77,11 +77,13 @@ export function useRemoveProject(): (p: ProjectSummary, mode: 'unregister' | 'de
   const remove = useMutation({
     mutationFn: ({ p, mode }: { p: ProjectSummary; mode: 'unregister' | 'delete' }) =>
       api.del(`/api/projects/${p.id}${mode === 'delete' ? '?mode=delete&confirm=1' : '?mode=unregister'}`),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       void message.success('已移除');
-      // 移除登记会改变侧栏集合计数口径（2026-10-31 报障）：['collections'] 与 ['projects'] 同发
+      // 移除登记会改变侧栏集合/标签计数口径（2026-10-31 报障）：['collections']、['tags'] 与 ['projects'] 同发
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
       void queryClient.invalidateQueries({ queryKey: ['collections'] });
+      void queryClient.invalidateQueries({ queryKey: ['tags'] });
+      if (vars.mode === 'delete') void queryClient.invalidateQueries({ queryKey: ['trash'] });
     },
     onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '操作失败'),
   });
