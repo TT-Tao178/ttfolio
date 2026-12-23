@@ -155,15 +155,40 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) return fail('BAD_REQUEST', '参数不合法');
     const db = ctx.db();
     const body = parsed.data;
-    const candidates: string[] =
-      'paths' in body ? body.paths : body.children.map((c) => path.join(body.parentPath, c));
+    // 粘贴/批量输入里的父目录同样清掉引号、首尾空白与 \\?\ 前缀（此前只清洗了单条 paths，
+    // 带引号的 parentPath 能列出子目录却登记失败——path.join 拼出非法路径）
+    const candidates: string[] = (() => {
+      if ('paths' in body) return body.paths;
+      const parent = cleanPastedPath(body.parentPath);
+      if (parent === '') return [];
+      return body.children.map((c) => path.join(parent, cleanPastedPath(c)));
+    })();
+    const cleaned: string[] = [];
+    for (const raw of candidates) {
+      const p = cleanPastedPath(raw);
+      if (p !== '') cleaned.push(p);
+    }
+    // 盘符根目录护栏预检：整单先确认再落库。否则根目录排在中间时，前面的项目已入库、
+    // 却因中途抛错跳过收尾的 analyzeProjects（登记了但永远不分析），前端也收不到 added。
+    if (body.confirmRoot !== true) {
+      for (const p of cleaned) {
+        try {
+          const abs = path.resolve(p);
+          const absReal = await validateRegistrableRoot(abs);
+          const st = fsx.statSafe(absReal);
+          if (st === null || !st.isDir) continue;
+          if (!isDriveRoot(absReal)) continue;
+          if (getProjectByPathKey(db, pathKey(absReal)) !== undefined) continue;
+          throw new AppError('CONFIRM_REQUIRED', driveRootConfirmMessage(absReal));
+        } catch (err) {
+          if (err instanceof AppError && err.code === 'CONFIRM_REQUIRED') throw err;
+          // 其余错误（不存在/非法路径）留给主循环逐条记入 skipped
+        }
+      }
+    }
     const added: string[] = [];
     const skipped: Array<{ path: string; reason: string }> = [];
-    for (const raw of candidates) {
-      // 清理粘贴噪声：引号、\\?\ 前缀、首尾空白
-      let p = raw.trim().replace(/^"|"$/g, '').replace(/^'|'$/g, '');
-      if (p.slice(0, 4) === '\\\\?\\') p = p.slice(4);
-      if (p === '') continue;
+    for (const p of cleaned) {
       try {
         // 登记 = 定义新的白名单根：必须与"打开"用同一套危险段规则（P0-1）。
         // 否则会出现"能导入、却永远打不开"的项目（Windows 保留名根 / UNC 路径），
@@ -172,31 +197,28 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         const absReal = await validateRegistrableRoot(abs);
         const st = fsx.statSafe(absReal);
         if (st === null || !st.isDir) throw new AppError('NOT_FOUND', `不是目录：${p}`);
-        // 盘符根目录护栏：登记 D:// 等于把整盘交给分析器与文件操作白名单，
-        // 必须先让用户知道代价（递归扫描 + 整盘可写），确认后才继续。
-        if (isDriveRoot(absReal) && body.confirmRoot !== true) {
-          throw new AppError(
-            'CONFIRM_REQUIRED',
-            `「${absReal}」是盘符根目录：登记后会对整盘做递归分析与索引（可能很慢），` +
-              '且删除/改名/移动对该盘全部文件生效。确认无误请再次提交。',
-          );
-        }
         const key = pathKey(absReal);
         const dup = getProjectByPathKey(db, key);
         if (dup !== undefined) {
           skipped[skipped.length] = { path: p, reason: `已登记为「${dup.alias ?? dup.disk_name}」` };
           continue;
         }
+        // 盘符根目录护栏：登记 D:// 等于把整盘交给分析器与文件操作白名单，
+        // 必须先让用户知道代价（递归扫描 + 整盘可写），确认后才继续。
+        if (isDriveRoot(absReal) && body.confirmRoot !== true) {
+          throw new AppError('CONFIRM_REQUIRED', driveRootConfirmMessage(absReal));
+        }
         // 之前"移除登记"过的同一目录：原地复活（保留别名/备注/清单），而不是撞 UNIQUE 约束
         const removed = getRemovedProjectByPathKey(db, key);
         if (removed !== undefined) {
           const revived = reviveProject(db, removed.id, {
             dirPath: absReal,
-            diskName: path.basename(absReal),
+            diskName: diskNameOf(absReal),
           });
           if (revived !== undefined) {
             added[added.length] = revived.id;
             // 体检 P1：复活的项目立即纳入监听（原先重启前收不到任何 fs/git 事件）
+            ctx.changes.invalidateRoot(revived.id);
             rewatchProject(db, ctx.watcher, revived.id, absReal);
             logActivity(db, {
               kind: 'project.add',
@@ -212,11 +234,12 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
         const row = insertProject(db, {
           dirPath: absReal,
           dirPathKey: key,
-          diskName: path.basename(absReal),
+          diskName: diskNameOf(absReal),
           defaultArchDir: defaultArchDirName(db),
         });
         added[added.length] = row.id;
         // 体检 P1：新登记的项目立即纳入监听（原先重启前无监听）
+        ctx.changes.invalidateRoot(row.id);
         rewatchProject(db, ctx.watcher, row.id, absReal);
         logActivity(db, {
           kind: 'project.add',
@@ -332,14 +355,24 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     if (mode === 'delete') {
       const q2 = req.query as { confirm?: string };
       if (q2.confirm !== '1') return fail('CONFIRM_REQUIRED', '移除并删除文件需要 confirm=1');
+    }
+    // 先摘监听并等句柄释放：此前移除登记/移入回收站不 unwatch，watcher 会继续对已移除项目
+    // 广播 fs.changed 并写变更流水；Windows 上 chokidar 没关完就 rename 还会 EBUSY
+    await ctx.watcher.unwatchAndWait(id);
+    if (mode === 'delete') {
       try {
-        ctx.trash.moveToTrash(db, [row.dir_path], id, row.dir_path);
+        // 后台分析（git 子进程 cwd 在工作目录内）或外部编辑器短暂占用时稍候重试
+        await withBusyRetry(() => {
+          ctx.trash.moveToTrash(db, [row.dir_path], id, row.dir_path);
+        });
       } catch (err) {
+        rewatchProject(db, ctx.watcher, id, row.dir_path);
         return fail(...toApiErrorTuple(err));
       }
       ctx.sse.publish('trash.changed', {});
     }
     softDeleteProject(db, id);
+    ctx.changes.invalidateRoot(id);
     // 缩略图是派生数据：移除登记即级联清理（需重开项目时按需重建）
     clearProjectThumbs(ctx.layout.thumbsDir, id);
     // 头像：unregister 保留（同路径再登记复活）；硬删（remove_and_delete）一并清理
@@ -436,7 +469,8 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const db = ctx.db();
     const row = getProjectRow(db, id);
     if (row === undefined) return fail('NOT_FOUND', '项目不存在', 404);
-    const p = parsed.data.dirPath.trim().replace(/^"|"$/g, '');
+    const p = cleanPastedPath(parsed.data.dirPath);
+    if (p === '') return fail('BAD_REQUEST', '参数不合法');
     // 体检 P2：重定位此前只 statSafe 不做危险段/realpath 校验，会把项目指到 UNC 或
     // 保留名目录且 path_ok=1——「能登记、打不开」的不对称由此复活。与登记同规。
     let abs: string;
@@ -445,17 +479,31 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
+    if (isDriveRoot(abs)) {
+      return fail('BAD_REQUEST', '不能把项目重定位到盘符根目录（整盘登记请在「导入」中确认后操作）');
+    }
     const key = pathKey(abs);
     const dup = getProjectByPathKey(db, key);
     if (dup !== undefined && dup.id !== id) return fail('DUPLICATE_PROJECT', '新目录已登记为其他项目', 409);
+    // 新目录是某个「已移除登记」项目的旧址时，dir_path_key 的 UNIQUE 约束会直接炸成 500；
+    // 给出可操作提示：在原处重新导入即可复活旧项目
+    const removedAtTarget = getRemovedProjectByPathKey(db, key);
+    if (removedAtTarget !== undefined && removedAtTarget.id !== id) {
+      return fail(
+        'DUPLICATE_PROJECT',
+        `新目录曾是已移除登记的项目「${removedAtTarget.alias ?? removedAtTarget.disk_name}」，请直接用「导入」重新登记该目录`,
+        409,
+      );
+    }
     patchProject(db, id, {
       dir_path: abs,
       dir_path_key: key,
-      disk_name: path.basename(abs),
+      disk_name: diskNameOf(abs),
       path_ok: 1,
       path_checked_at: new Date().toISOString(),
     });
     // 体检 P1：目录变了，旧路径监听作废——重建到新路径
+    ctx.changes.invalidateRoot(id);
     rewatchProject(db, ctx.watcher, id, abs);
     logActivity(db, {
       kind: 'project.relocate',
@@ -488,8 +536,14 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
     const from = row.dir_path;
     const to = path.join(parent, newName);
     if (fsx.exists(to)) return fail('INVALID_NAME', '目标目录名已存在');
+    // 改名后路径若撞上「已移除登记」项目的旧址，dir_path_key UNIQUE 会报 500
+    const removedAtTarget = getRemovedProjectByPathKey(db, pathKey(to));
+    if (removedAtTarget !== undefined && removedAtTarget.id !== id) {
+      return fail('INVALID_NAME', '目标目录名与已移除登记的项目冲突，请换一个名字');
+    }
     try {
-      fsx.renameSync(from, to);
+      // 后台分析（git 子进程 cwd 在工作目录内）或外部程序短暂占用目录时稍候重试
+      await withBusyRetry(() => fsx.renameSync(from, to));
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
@@ -504,6 +558,7 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
       path_checked_at: new Date().toISOString(),
     });
     // 体检 P1：目录名变了，按新路径重建监听
+    ctx.changes.invalidateRoot(id);
     rewatchProject(db, ctx.watcher, id, abs);
     logActivity(db, {
       kind: 'project.rename_disk',
@@ -521,7 +576,9 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
   app.get('/api/folders/children', async (req) => {
     const q = req.query as { path?: string };
     if (q.path === undefined || q.path.trim() === '') return fail('BAD_REQUEST', '缺少 path');
-    const abs = path.resolve(q.path.trim().replace(/^"|"$/g, ''));
+    const cleanedPath = cleanPastedPath(q.path);
+    if (cleanedPath === '') return fail('BAD_REQUEST', '缺少 path');
+    const abs = path.resolve(cleanedPath);
     const st = fsx.statSafe(abs);
     if (st === null || !st.isDir) return fail('NOT_FOUND', '目录不存在', 404);
     let entries: fsx.FsEntry[];
@@ -795,9 +852,13 @@ export const projectsRoutes: FastifyPluginAsync = async (app) => {
           }
           addCollectionMember(db, colId, pid);
         } else {
-          // unregister：与单项目同语义——软删 + 缩略图清理，绝不删磁盘文件（FR-2.5）
+          // unregister：与单项目同语义——软删 + 缩略图清理 + 摘监听 + 广播刷新，绝不删磁盘文件（FR-2.5）。
+          // 此前批量移除既不停 watcher 也不发 project.updated，其它窗口/卡片不刷新
+          ctx.watcher.unwatch(pid);
           softDeleteProject(db, pid);
+          ctx.changes.invalidateRoot(pid);
           clearProjectThumbs(ctx.layout.thumbsDir, pid);
+          ctx.sse.publish('project.updated', { projectId: pid });
         }
         logActivity(db, {
           kind: `project.batch.${action}`,
@@ -887,6 +948,42 @@ function defaultArchDirName(db: import('better-sqlite3').Database): string {
     .prepare<[string], { value: string | null }>('SELECT value FROM settings WHERE key = ?')
     .get('default_arch_dir_name');
   return row?.value ?? '架构图';
+}
+
+/** 清理粘贴噪声：首尾空白、成对引号（清理后可能再露空白）、\\?\ 长路径前缀。 */
+function cleanPastedPath(raw: string): string {
+  let p = raw.trim().replace(/^"|"$/g, '').replace(/^'|'$/g, '').trim();
+  if (p.slice(0, 4) === '\\\\?\\') p = p.slice(4).trim();
+  return p;
+}
+
+/** 目录展示名：盘符根（D:\）的 basename 是空串，回落成去掉尾部分隔符的「D:」。 */
+function diskNameOf(absReal: string): string {
+  const base = path.basename(absReal);
+  return base !== '' ? base : absReal.replace(/[\\/]+$/, '');
+}
+
+function driveRootConfirmMessage(absReal: string): string {
+  return (
+    `「${absReal}」是盘符根目录：登记后会对整盘做递归分析与索引（可能很慢），` +
+    '且删除/改名/移动对该盘全部文件生效。确认无误请再次提交。'
+  );
+}
+
+/** 目录被短暂占用（EBUSY/ETXTBSY，如后台分析中的 git 子进程）时等待后重试。 */
+async function withBusyRetry<T>(fn: () => T, attempts = 5, delayMs = 160): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return fn();
+    } catch (err) {
+      lastErr = err;
+      const code = (err as { code?: unknown }).code;
+      if (code !== 'EBUSY' && code !== 'ETXTBSY') throw err;
+      if (i < attempts - 1) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastErr;
 }
 
 /** recent_pins 反序列化：坏值/类型不符一律回落空数组（存储被外部改坏时不炸 UI）。 */
