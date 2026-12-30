@@ -16,6 +16,8 @@ export interface UiLayout {
   gitListWidth?: number;
   docsListWidth?: number;
   archListWidth?: number;
+  /** Markdown 左侧大纲是否展开（T-171 左侧大纲开关，默认展开） */
+  mdOutlineOpen?: boolean;
 }
 
 export interface PaneSize {
@@ -68,4 +70,37 @@ export function usePaneSize(key: keyof UiLayout, def: number): PaneSize {
   );
 
   return { size, setSize, commit };
+}
+
+/**
+ * 布尔型界面偏好（与 usePaneSize 同一份 uiLayout JSON、同样合并写入）。
+ * 为什么单独抽：PATCH 只回 {saved:true}，写入必须基于「最新缓存」合并，否则会盖掉别的分栏尺寸。
+ */
+export function useLayoutFlag(key: 'mdOutlineOpen', def: boolean): [boolean, (next: boolean) => void] {
+  const { settings, setSetting } = useSettings();
+  const queryClient = useQueryClient();
+  const layout: UiLayout = useMemo(() => settings.uiLayout ?? {}, [settings.uiLayout]);
+  const saved = layout[key];
+  const [value, setValue] = useState<boolean>(typeof saved === 'boolean' ? saved : def);
+
+  // 服务端设置异步到达后同步一次
+  useEffect(() => {
+    if (typeof saved === 'boolean') setValue(saved);
+  }, [saved]);
+
+  const set = useCallback(
+    (next: boolean) => {
+      setValue(next);
+      const cached = queryClient.getQueryData<{ uiLayout?: UiLayout }>(SETTINGS_QUERY_KEY)?.uiLayout ?? {};
+      const merged = { ...cached, [key]: next };
+      queryClient.setQueryData(SETTINGS_QUERY_KEY, (old: unknown) => ({
+        ...(typeof old === 'object' && old !== null ? old : {}),
+        uiLayout: merged,
+      }));
+      setSetting('uiLayout', merged);
+    },
+    [key, setSetting, queryClient],
+  );
+
+  return [value, set];
 }
