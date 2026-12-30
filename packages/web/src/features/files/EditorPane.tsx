@@ -389,26 +389,19 @@ export function EditorPane({
     return () => clearTimeout(t);
   }, [settings.autoSave, dirty, value, saving, conflict, base, save]);
 
-  // T-171：Markdown 大纲——查看态从渲染后的 h1~h4 读锚点（与 MarkdownPreview 的 id 同源），
-  // 编辑态从源码解析（行号用于 CodeMirror 定位）；切模式/改内容都重建。
+  // T-171：Markdown 大纲——查看态与编辑态都从源码解析（parseMdHeadings 与渲染态标题 id 同源）。
+  // 查看态用锚点 id（点击滚到标题），编辑态用源码行（CodeMirror 定位）。
+  // 不再从渲染后的 DOM 读：渲染已改为 Worker/静态 HTML 注入，父组件 effect 运行时子 DOM 可能尚未挂好。
   useEffect(() => {
     if (!rendered || !outline) {
       setOutlineItems((prev) => (prev.length === 0 ? prev : []));
       return;
     }
-    if (editMode) {
-      setOutlineItems(parseMdHeadings(value).map((h) => ({ level: h.level, text: h.text, line: h.line })));
-      return;
-    }
-    const host = previewRef.current;
-    if (host === null) return;
-    const nodes = host.querySelectorAll('h1, h2, h3, h4');
+    const heads = parseMdHeadings(value);
     setOutlineItems(
-      Array.from(nodes).map((el) => ({
-        level: Number(el.tagName.charAt(1)),
-        text: el.textContent ?? '',
-        id: el.id,
-      })),
+      editMode
+        ? heads.map((h) => ({ level: h.level, text: h.text, line: h.line }))
+        : heads.map((h) => ({ level: h.level, text: h.text, id: h.id })),
     );
   }, [rendered, outline, editMode, value]);
 
