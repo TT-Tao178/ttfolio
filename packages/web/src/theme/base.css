@@ -177,6 +177,8 @@ body {
   margin: 0.9em 0;
   border: 1px solid rgba(128, 128, 128, 0.16);
   border-radius: 10px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
 }
 .tt-md-codeblock {
   margin: 0.9em 0;
@@ -184,6 +186,9 @@ body {
   border-radius: 10px;
   overflow: hidden;
   background: rgba(128, 128, 128, 0.055);
+  /* 屏外代码块不参与布局/绘制（长文档首屏更快） */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
 }
 .tt-md-codehead {
   display: flex;
@@ -207,19 +212,68 @@ body {
 .tt-md-copy:hover {
   background: rgba(128, 128, 128, 0.15);
 }
-.tt-md-pre {
+/* 静态代码块（性能优化：不再挂 CodeMirror，只渲染 pre/code；按需注入带语义 class 的高亮 span） */
+.tt-md-codeblock .tt-md-pre {
+  margin: 0;
+  padding: 0 14px 12px;
+  border-radius: 0;
   overflow: auto;
   background: transparent;
-}
-.tt-md-codeblock .cm-editor {
-  background: transparent;
-}
-.tt-md-codeblock .cm-scroller {
-  padding: 0 14px 10px;
   font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
   line-height: 1.7;
+  tab-size: 2;
 }
-/* T-172：md 图片占位与点击放大 */
+.tt-md-codeblock .tt-md-pre code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  white-space: pre;
+}
+/* 代码高亮 token（颜色由 .tt-md 上的 --md-tok-* 变量注入，来源 codemirror.ts 的配色表） */
+.tt-tok-keyword {
+  color: var(--md-tok-keyword);
+}
+.tt-tok-string {
+  color: var(--md-tok-string);
+}
+.tt-tok-number {
+  color: var(--md-tok-number);
+}
+.tt-tok-comment {
+  color: var(--md-tok-comment);
+  font-style: italic;
+}
+.tt-tok-fn {
+  color: var(--md-tok-fn);
+}
+.tt-tok-type {
+  color: var(--md-tok-type);
+}
+.tt-tok-variable {
+  color: var(--md-tok-variable);
+}
+.tt-tok-tag {
+  color: var(--md-tok-tag);
+}
+.tt-tok-heading {
+  font-weight: 600;
+}
+.tt-tok-link {
+  text-decoration: underline;
+}
+.tt-md-loading {
+  padding: 20px 4px;
+  font-size: 13px;
+  opacity: 0.6;
+}
+/* T-172：md 图片占位与点击放大；.tt-md-imgslot 是 Worker 输出的图片占位槽，水合后填入 img 或占位提示 */
+.tt-md-imgslot {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
 .tt-md-img {
   display: inline-block;
   vertical-align: top;
