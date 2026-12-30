@@ -598,14 +598,9 @@ export function EditorPane({
       {rendered && !editMode ? (
         <div
           ref={previewRef}
+          className="tt-md-view"
           data-testid="markdown-view"
-          style={{
-            flex: 1,
-            overflow: 'auto',
-            border: `1px solid ${SEMANTIC.split}`,
-            borderRadius: 6,
-            padding: '10px 16px',
-          }}
+          style={{ flex: 1, overflow: 'auto' }}
         >
           <MarkdownPreview
             content={value}
