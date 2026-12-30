@@ -281,6 +281,12 @@ export function EditorPane({
         setConflict(null);
         void message.success('已保存');
         if (isFileSource) {
+          // 保存成功先撤掉尚未触发的草稿防抖：否则保存后 ~1s 内定时器仍会把「保存前内容」再写成草稿，
+          // 下次打开被 hasDraft 恢复，覆盖新磁盘内容（探针复现：Ctrl+S 后 1s 重开看到旧草稿）。
+          if (draftTimer.current !== null) {
+            clearTimeout(draftTimer.current);
+            draftTimer.current = null;
+          }
           void api.del('/api/drafts', { scope: 'project_file', pathKey }).catch(() => {});
           useAppStore.getState().clearDirty(draftKey);
           await queryClient.invalidateQueries({ queryKey: ['file', projectId, path] });
@@ -339,6 +345,7 @@ export function EditorPane({
     useAppStore.getState().markDirty(draftKey);
     if (draftTimer.current !== null) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
+      draftTimer.current = null;
       void api
         .put('/api/drafts', {
           scope: 'project_file',
