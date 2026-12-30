@@ -39,126 +39,193 @@ body {
   font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 }
 
-/* Markdown 阅读区（对齐 AntD Typography 视觉，不写死色值） */
+/* Markdown 阅读区（T-171 重做：宽松行距、去硬边框、轻量表格 / 代码块，不写死色值） */
+.tt-md {
+  max-width: 860px;
+  font-size: 15px;
+  line-height: 1.85;
+  word-break: break-word;
+}
+.tt-md > :first-child {
+  margin-top: 0;
+}
+.tt-md > :last-child {
+  margin-bottom: 0;
+}
 .tt-md h1,
 .tt-md h2,
-.tt-md h3 {
-  margin: 0.8em 0 0.4em;
+.tt-md h3,
+.tt-md h4 {
+  margin: 1.35em 0 0.55em;
   font-weight: 600;
+  line-height: 1.4;
+  scroll-margin-top: 12px;
 }
 .tt-md h1 {
-  font-size: 1.5em;
+  margin-top: 0.2em;
+  font-size: 1.72em;
+  letter-spacing: -0.01em;
 }
 .tt-md h2 {
-  font-size: 1.3em;
+  font-size: 1.32em;
+  padding-bottom: 0.32em;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.16);
 }
 .tt-md h3 {
-  font-size: 1.15em;
+  font-size: 1.13em;
+}
+.tt-md h4 {
+  font-size: 1em;
 }
 .tt-md p {
-  margin: 0.5em 0;
-  line-height: 1.75;
+  margin: 0.72em 0;
 }
 .tt-md ul,
 .tt-md ol {
-  padding-left: 1.5em;
-  margin: 0.5em 0;
+  margin: 0.6em 0;
+  padding-left: 1.45em;
+}
+.tt-md li {
+  margin: 0.28em 0;
+}
+.tt-md li::marker {
+  color: rgba(128, 128, 128, 0.85);
+}
+.tt-md li > p {
+  margin: 0.3em 0;
+}
+.tt-md strong {
+  font-weight: 600;
+}
+.tt-md a {
+  color: #1677ff;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.tt-md a:hover {
+  border-bottom-color: currentColor;
 }
 .tt-md code {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 0.9em;
-  padding: 0.15em 0.4em;
-  border-radius: 4px;
-  background: rgba(128, 128, 128, 0.12);
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.13);
 }
 .tt-md pre {
-  padding: 12px;
-  border-radius: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
   overflow: auto;
-  background: rgba(128, 128, 128, 0.08);
+  background: rgba(128, 128, 128, 0.07);
 }
 .tt-md pre code {
   background: transparent;
   padding: 0;
 }
 .tt-md blockquote {
-  margin: 0.5em 0;
-  padding: 0.2em 1em;
-  border-left: 3px solid rgba(128, 128, 128, 0.35);
-  color: inherit;
-  opacity: 0.75;
+  margin: 0.9em 0;
+  padding: 0.35em 0.95em;
+  border-left: 3px solid rgba(128, 128, 128, 0.32);
+  border-radius: 0 8px 8px 0;
+  background: rgba(128, 128, 128, 0.06);
+  opacity: 0.82;
 }
-.tt-md table {
-  border-collapse: collapse;
-  margin: 0.6em 0;
+.tt-md blockquote p {
+  margin: 0.35em 0;
 }
-.tt-md th,
-.tt-md td {
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  padding: 6px 12px;
+.tt-md hr {
+  height: 1px;
+  border: 0;
+  margin: 1.6em 0;
+  background: rgba(128, 128, 128, 0.16);
 }
 .tt-md img {
   max-width: 100%;
+  height: auto;
 }
-.tt-md a {
-  color: #1677ff;
+.tt-md table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0;
+  font-size: 0.93em;
+  line-height: 1.65;
 }
-/* T-171：标题锚点 / 表格横向滚动 / 代码块条（语言 + 复制）/ 大纲 */
-.tt-md h1,
-.tt-md h2,
-.tt-md h3,
-.tt-md h4 {
-  scroll-margin-top: 8px;
+.tt-md th,
+.tt-md td {
+  border: 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+  padding: 9px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.tt-md th {
+  background: rgba(128, 128, 128, 0.07);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tt-md tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tt-md tbody tr:hover td {
+  background: rgba(128, 128, 128, 0.035);
 }
 .tt-md-tablewrap {
   max-width: 100%;
   overflow-x: auto;
-  margin: 0.6em 0;
-}
-.tt-md-tablewrap table {
-  margin: 0;
+  margin: 0.9em 0;
+  border: 1px solid rgba(128, 128, 128, 0.16);
+  border-radius: 10px;
 }
 .tt-md-codeblock {
-  margin: 0.6em 0;
-  border: 1px solid rgba(128, 128, 128, 0.22);
-  border-radius: 8px;
+  margin: 0.9em 0;
+  border: 1px solid rgba(128, 128, 128, 0.14);
+  border-radius: 10px;
   overflow: hidden;
-  background: rgba(128, 128, 128, 0.06);
+  background: rgba(128, 128, 128, 0.055);
 }
 .tt-md-codehead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 8px 3px 12px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.18);
-  font-size: 11px;
-  line-height: 1.5;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.8;
+  padding: 5px 8px 5px 14px;
+  font: 11px/1.5 'JetBrains Mono', Consolas, monospace;
+  letter-spacing: 0.02em;
+  color: rgba(128, 128, 128, 0.95);
 }
 .tt-md-copy {
-  border: 1px solid rgba(128, 128, 128, 0.3);
-  border-radius: 5px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.4;
-  padding: 1px 8px;
+  padding: 3px 9px;
   cursor: pointer;
-  text-transform: none;
-  letter-spacing: 0;
 }
 .tt-md-copy:hover {
-  background: rgba(128, 128, 128, 0.14);
+  background: rgba(128, 128, 128, 0.15);
 }
 .tt-md-pre {
   overflow: auto;
+  background: transparent;
+}
+.tt-md-codeblock .cm-editor {
+  background: transparent;
+}
+.tt-md-codeblock .cm-scroller {
+  padding: 0 14px 10px;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  line-height: 1.7;
 }
 /* T-172：md 图片占位与点击放大 */
 .tt-md-img {
+  display: inline-block;
+  vertical-align: top;
   cursor: zoom-in;
-  border-radius: 4px;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 8px 24px rgba(0, 0, 0, 0.08);
 }
 .tt-md-img-note {
   display: inline-block;
@@ -200,22 +267,23 @@ body {
   cursor: pointer;
 }
 .tt-md-outline {
-  max-height: 120px;
+  max-height: 112px;
   overflow: auto;
-  margin-bottom: 6px;
-  padding: 4px 0;
-  border: 1px solid rgba(128, 128, 128, 0.22);
-  border-radius: 6px;
+  margin: 0 0 10px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
 }
 .tt-md-outline-item {
   display: block;
   width: 100%;
   border: 0;
+  border-radius: 5px;
   background: transparent;
   color: inherit;
+  opacity: 0.72;
   text-align: left;
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 12.5px;
+  line-height: 1.75;
   padding: 1px 8px;
   cursor: pointer;
   overflow: hidden;
@@ -223,7 +291,11 @@ body {
   white-space: nowrap;
 }
 .tt-md-outline-item:hover {
-  background: rgba(128, 128, 128, 0.12);
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.1);
+}
+.tt-md-view {
+  padding: 6px 8px 36px;
 }
 
 /* diff 视图 */
