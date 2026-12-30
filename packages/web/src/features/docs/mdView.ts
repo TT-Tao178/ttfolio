@@ -59,23 +59,23 @@ export function parseMdHeadings(md: string): MdHeading[] {
   const out: MdHeading[] = [];
   let fence: string | null = null;
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    const line = lines[i] ?? '';
+    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
     if (fence === null && open !== null) {
-      fence = open[1];
+      fence = open;
       continue;
     }
     if (fence !== null) {
       // 关闭围栏：同种字符且长度不短于开启围栏
-      if (open !== null && open[1].charAt(0) === fence.charAt(0) && open[1].length >= fence.length) {
+      if (open !== null && open.charAt(0) === fence.charAt(0) && open.length >= fence.length) {
         fence = null;
       }
       continue;
     }
     const m = /^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$/.exec(line);
     if (m === null) continue;
-    const text = plainHeadingText(m[2]);
-    out.push({ level: m[1].length, text, line: i, id: slug(text) });
+    const text = plainHeadingText(m[2] ?? '');
+    out.push({ level: (m[1] ?? '').length, text, line: i, id: slug(text) });
   }
   return out;
 }
@@ -84,7 +84,7 @@ export function parseMdHeadings(md: string): MdHeading[] {
 export function mdLineOffset(md: string, line: number): number {
   const lines = md.split('\n');
   let offset = 0;
-  for (let i = 0; i < Math.min(line, lines.length); i += 1) offset += lines[i].length + 1;
+  for (let i = 0; i < Math.min(line, lines.length); i += 1) offset += (lines[i]?.length ?? 0) + 1;
   return Math.min(offset, md.length);
 }
 
