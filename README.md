@@ -168,22 +168,6 @@ Fastify (packages/server)
 
 安全漏洞请按 [SECURITY.md](SECURITY.md) 中的方式私下报告；完整边界说明见 [安全模型](docs/features/security-model.md)。
 
-## 适合谁
-
-**适合你，如果：**
-
-- 你同时维护多个本地项目，想在一个地方看清结构、语言构成与最近改动；
-- 项目里有大量图片 / 音频 / 视频素材，需要缩略图墙、主色筛选与相似找图来翻找；
-- 你在用 AI 编程（vibe coding），想清楚看到每轮改动，并配合终端、窗口寄宿与 Git 验收。
-
-**可能不适合你，如果：**
-
-- 你需要 Git push / pull、云同步或多用户协作——ttFolio 只做本地单机；
-- 你主要使用 macOS 或 Linux——当前仅提供 Windows 10 / 11 安装包；
-- 你只想找一个纯文本编辑器或完整 IDE——ttFolio 是项目工作台，不替代它们。
-
-安装提示、性能上限、监听延迟等已知限制与排障方法，已整理在 [常见问题](docs/faq.md)。
-
 ## 参与贡献
 
 - 欢迎先开 [Issue](https://github.com/TT-Tao178/ttfolio/issues) 对齐方向，再提交 PR；[CONTRIBUTING.md](CONTRIBUTING.md) 里有目录约定、命名规则、提交规范、本地门禁与 AI 工具使用规则。
