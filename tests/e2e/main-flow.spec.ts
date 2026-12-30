@@ -50,11 +50,14 @@ test('添加项目 → 打开文件 → 编辑保存 → Git 暂存提交', asyn
   await card.click();
   await expect(page.locator('[data-testid="project-subtab"]')).toHaveAttribute('data-active', 'files');
 
-  // 4) 打开 notes.md → 编辑器出现
+  // 4) 打开 notes.md → 默认渲染（T-171：查看态），切编辑才出源码
   await page.locator('[data-testid="file-tree"] .ant-tree-title', { hasText: 'notes.md' }).first().click();
   await expect(page.locator('[data-testid="editor-pane"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('[data-testid="markdown-view"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('[data-testid="markdown-view"] h1')).toHaveText('笔记');
   // 编辑器默认只读（FR-4.3，T-028）：先进编辑态
   await page.locator('[data-testid="edit-btn"]').click();
+  await expect(page.locator('[data-testid="editor-pane"] .cm-content')).toBeVisible({ timeout: 5000 });
 
   // 5) 编辑 + Ctrl+S 保存（未保存圆点出现再消失）
   await page.locator('[data-testid="editor-pane"] .cm-content').click();
