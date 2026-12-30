@@ -21,6 +21,7 @@ import { cmTheme, cmHighlight } from '@/theme/codemirror';
 import { chordMatches, effectiveChord, parseChord } from '@/features/command/registry';
 import { SEMANTIC } from '@/theme/tokens';
 import { useSettingsDark } from './useDark';
+import { useLayoutFlag } from '@/hooks/usePaneSize';
 
 /** 文件面板拿到的内容：文件接口与文档接口的公共字段（文档接口没有二进制/过大标记）。 */
 type PaneFile = Pick<FileContent, 'content' | 'encoding' | 'eol' | 'mtime' | 'size' | 'hash'> &
@@ -92,6 +93,10 @@ export function EditorPane({
   const [outlineItems, setOutlineItems] = useState<
     Array<{ level: number; text: string; id?: string; line?: number }>
   >([]);
+  /** 左侧大纲展开状态（uiLayout 持久化，默认展开；与分栏尺寸共用合并写入） */
+  const [outlineOpen, setOutlineOpen] = useLayoutFlag('mdOutlineOpen', false);
+  /** 查看态滚动时当前所在标题（左侧大纲高亮项） */
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
 
   // 切文件自动退出编辑态：新文件必须重新点「编辑」才能改（防误改）
   useEffect(() => {
@@ -405,6 +410,39 @@ export function EditorPane({
     );
   }, [rendered, outline, editMode, value]);
 
+  // 查看态滚动联动：高亮左侧大纲中当前所在的标题（rAF 节流；异步渲染完 DOM 后延迟补算一次）
+  useEffect(() => {
+    if (!rendered || !outline || !outlineOpen || editMode) {
+      setActiveHeadingId(null);
+      return undefined;
+    }
+    const host = previewRef.current;
+    if (host === null) return undefined;
+    let raf = 0;
+    const compute = (): void => {
+      raf = 0;
+      const nodes = Array.from(host.querySelectorAll<HTMLElement>('h1[id], h2[id], h3[id], h4[id]'));
+      if (nodes.length === 0) return;
+      const hostTop = host.getBoundingClientRect().top;
+      let current = nodes[0]?.id ?? null;
+      for (const el of nodes) {
+        if (el.getBoundingClientRect().top - hostTop <= 72) current = el.id;
+        else break;
+      }
+      setActiveHeadingId((prev) => (prev === current ? prev : current));
+    };
+    const onScroll = (): void => {
+      if (raf === 0) raf = requestAnimationFrame(compute);
+    };
+    host.addEventListener('scroll', onScroll, { passive: true });
+    const timer = window.setTimeout(compute, 150);
+    return () => {
+      host.removeEventListener('scroll', onScroll);
+      if (raf !== 0) cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [rendered, outline, outlineOpen, editMode, value]);
+
   const jumpOutline = (item: { id?: string; line?: number }): void => {
     if (item.line !== undefined) {
       const view = editorRef.current;
@@ -420,6 +458,7 @@ export function EditorPane({
     if (item.id !== undefined) {
       const host = previewRef.current;
       if (host === null) return;
+      setActiveHeadingId(item.id);
       const hit = Array.from(host.querySelectorAll('h1, h2, h3, h4')).find((el) => el.id === item.id);
       hit?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -489,6 +528,18 @@ export function EditorPane({
         <div style={{ flex: 1 }} />
         {rendered ? (
           <Space size={6}>
+            {outline && outlineItems.length > 0 && (
+              <Button
+                size="small"
+                className={`tt-outline-toggle${outlineOpen ? ' is-on' : ''}`}
+                icon={<OutlineSidebarIcon />}
+                onClick={() => setOutlineOpen(!outlineOpen)}
+                aria-pressed={outlineOpen}
+                aria-label={outlineOpen ? '收起大纲' : '展开大纲'}
+                title={outlineOpen ? '收起大纲' : '展开大纲'}
+                data-testid="md-outline-toggle"
+              />
+            )}
             <Segmented
               size="small"
               value={editMode ? 'edit' : 'view'}
@@ -571,58 +622,90 @@ export function EditorPane({
           }
         />
       )}
-      {rendered && outline && outlineItems.length > 0 && (
-        <div className="tt-md-outline" data-testid="md-outline">
-          {outlineItems.map((item, i) => (
-            <button
-              key={`${item.line ?? item.id ?? ''}-${i}`}
-              type="button"
-              className="tt-md-outline-item"
-              style={{ paddingLeft: 8 + (item.level - 1) * 12 }}
-              title={item.text}
-              onClick={() => jumpOutline(item)}
-              data-testid="md-outline-item"
-            >
-              {item.text}
-            </button>
-          ))}
-        </div>
-      )}
-      {rendered && !editMode ? (
-        <div
-          ref={previewRef}
-          className="tt-md-view"
-          data-testid="markdown-view"
-          style={{ flex: 1, overflow: 'auto' }}
-        >
-          <MarkdownPreview
-            content={value}
-            projectId={projectId}
-            mountId={source === 'doc' ? mountId : null}
-            basePath={path}
-          />
-        </div>
-      ) : (
-        <div style={{ flex: 1, overflow: 'auto', border: `1px solid ${SEMANTIC.split}`, borderRadius: 6 }}>
-          <CodeMirror
-            value={value}
-            height="100%"
-            theme={dark ? 'dark' : 'light'}
-            editable={editMode}
-            extensions={[
-              langExtension(path),
-              cmTheme(dark),
-              cmHighlight(dark, settings.syntaxScheme),
-              EditorView.lineWrapping,
-            ]}
-            onChange={onChange}
-            onCreateEditor={(view) => {
-              editorRef.current = view;
+      <div className="tt-md-body">
+        {rendered && outline && outlineOpen && outlineItems.length > 0 && (
+          <nav className="tt-md-outline" data-testid="md-outline" aria-label="文档大纲">
+            <div className="tt-md-outline-head">
+              <span>目录</span>
+              <span className="tt-md-outline-head-right">
+                <span>{outlineItems.length}</span>
+                <button
+                  type="button"
+                  className="tt-md-outline-collapse"
+                  onClick={() => setOutlineOpen(false)}
+                  aria-label="收起大纲"
+                  title="收起大纲"
+                  data-testid="md-outline-close"
+                >
+                  <OutlineSidebarIcon />
+                </button>
+              </span>
+            </div>
+            <div className="tt-md-outline-list">
+              {outlineItems.map((item, i) => {
+                const active = !editMode && item.id !== undefined && item.id === activeHeadingId;
+                return (
+                  <button
+                    key={`${item.line ?? item.id ?? ''}-${i}`}
+                    type="button"
+                    className={`tt-md-outline-item${active ? ' is-active' : ''}`}
+                    style={{ paddingLeft: 8 + (item.level - 1) * 10 }}
+                    title={item.text}
+                    onClick={() => jumpOutline(item)}
+                    data-testid="md-outline-item"
+                    data-active={active ? '1' : undefined}
+                  >
+                    {item.text}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
+        {rendered && !editMode ? (
+          <div
+            ref={previewRef}
+            className="tt-md-view"
+            data-testid="markdown-view"
+            style={{ flex: 1, minWidth: 0, overflow: 'auto' }}
+          >
+            <MarkdownPreview
+              content={value}
+              projectId={projectId}
+              mountId={source === 'doc' ? mountId : null}
+              basePath={path}
+            />
+          </div>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflow: 'auto',
+              border: `1px solid ${SEMANTIC.split}`,
+              borderRadius: 6,
             }}
-            basicSetup={{ foldGutter: true, autocompletion: false }}
-          />
-        </div>
-      )}
+          >
+            <CodeMirror
+              value={value}
+              height="100%"
+              theme={dark ? 'dark' : 'light'}
+              editable={editMode}
+              extensions={[
+                langExtension(path),
+                cmTheme(dark),
+                cmHighlight(dark, settings.syntaxScheme),
+                EditorView.lineWrapping,
+              ]}
+              onChange={onChange}
+              onCreateEditor={(view) => {
+                editorRef.current = view;
+              }}
+              basicSetup={{ foldGutter: true, autocompletion: false }}
+            />
+          </div>
+        )}
+      </div>
       <Modal
         open={conflict !== null}
         title="保存冲突：文件已在磁盘上被修改"
@@ -655,5 +738,28 @@ export function EditorPane({
         <p style={{ opacity: 0.7 }}>选择：对比后决定 / 放弃本地 / 直接覆盖（不可撤销，建议先对比）。</p>
       </Modal>
     </div>
+  );
+}
+
+/** 侧栏切换图标：圆角矩形 + 左侧分栏线 + 两条目录短线（大纲开关按钮用，随 currentColor 着色）。 */
+function OutlineSidebarIcon(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M6.1 2.7v10.6" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M3.5 5.6h1.2M3.5 8h1.2M3.5 10.4h1.2"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8 5.6h4.2M8 8h3M8 10.4h3.6"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        opacity="0.45"
+      />
+    </svg>
   );
 }
