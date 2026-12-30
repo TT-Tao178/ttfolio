@@ -31,7 +31,7 @@ export function cmTheme(dark: boolean) {
 }
 
 /** 七类 token 着色（keyword/string/number/comment/function/type/variable/tag）+ 标题/链接。 */
-interface SchemeColors {
+export interface SchemeColors {
   keyword: string;
   string: string;
   number: string;
@@ -114,8 +114,13 @@ const SCHEMES: Record<SyntaxScheme, { dark: SchemeColors; light: SchemeColors }>
   neon: { dark: NEON_DARK, light: NEON_LIGHT },
 };
 
+/** 当前主题 + 配色方案下七类 token 的实际颜色（Markdown 静态代码块高亮用同一份配色）。 */
+export function syntaxColors(dark: boolean, scheme: string = DEFAULT_SYNTAX_SCHEME): SchemeColors {
+  return (SCHEMES[scheme as SyntaxScheme] ?? SCHEMES.classic)[dark ? 'dark' : 'light'];
+}
+
 export function cmHighlight(dark: boolean, scheme: string = DEFAULT_SYNTAX_SCHEME) {
-  const colors = (SCHEMES[scheme as SyntaxScheme] ?? SCHEMES.classic)[dark ? 'dark' : 'light'];
+  const colors = syntaxColors(dark, scheme);
   return syntaxHighlighting(
     HighlightStyle.define([
       {
