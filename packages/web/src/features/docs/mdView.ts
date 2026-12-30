@@ -80,12 +80,18 @@ export function parseMdHeadings(md: string): MdHeading[] {
   return out;
 }
 
-/** 源码第 line 行（0 基）首字符的字符偏移（CodeMirror 定位用）。 */
+/**
+ * 源码第 line 行（0 基）首字符的字符偏移（CodeMirror 定位用）。
+ * 先归一化换行符：CodeMirror 文档把 CRLF/CR 都按单个换行（1 字符）计数，
+ * 直接用原始 CRLF 文本累加 
+ 会让偏移偏大、跳转落到后面几行（实测 CRLF 文档偏移 4 行）。
+ */
 export function mdLineOffset(md: string, line: number): number {
-  const lines = md.split('\n');
+  const normalized = md.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
   let offset = 0;
   for (let i = 0; i < Math.min(line, lines.length); i += 1) offset += (lines[i]?.length ?? 0) + 1;
-  return Math.min(offset, md.length);
+  return Math.min(offset, normalized.length);
 }
 
 export type MdImageTarget =
