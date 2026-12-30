@@ -708,7 +708,8 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
               <ImagePreview projectId={projectId} path={openPath} />
             ) : resolveViewer(openPath) === 'markdown' ? (
               // T-171：.md / .markdown 走 MarkdownDoc——默认渲染（不落 CodeMirror 源码），可切编辑
-              <MarkdownDoc projectId={projectId} path={openPath} />
+              // 左侧大纲与文档页签一致，可在头部用「大纲」开关收起/展开
+              <MarkdownDoc projectId={projectId} path={openPath} outline />
             ) : (
               <EditorPane projectId={projectId} path={openPath} />
             )}
