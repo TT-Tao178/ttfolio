@@ -322,14 +322,71 @@ body {
   padding: 4px 12px;
   cursor: pointer;
 }
+/* 头部「大纲」开关：图标按钮（默认关闭，展开时高亮） */
+.tt-outline-toggle.ant-btn {
+  width: 24px;
+  padding: 0;
+  border-color: rgba(128, 128, 128, 0.3);
+  border-radius: 7px;
+}
+.tt-outline-toggle.ant-btn.is-on {
+  color: #1677ff;
+  border-color: #1677ff;
+  background: rgba(22, 119, 255, 0.08);
+}
+/* 左侧大纲侧栏（可开关；宽度随面板收窄，不挤压正文到不可读） */
+.tt-md-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
 .tt-md-outline {
-  width: 100%;
-  max-width: 860px;
-  max-height: 112px;
-  overflow: auto;
-  margin: 0 auto 10px;
-  padding: 0 0 8px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+  flex: 0 0 clamp(180px, 24%, 240px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6px 6px 10px 0;
+  margin: 0;
+  border-right: 1px solid rgba(128, 128, 128, 0.14);
+}
+.tt-md-outline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 6px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.tt-md-outline-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tt-md-outline-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.tt-md-outline-collapse:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+.tt-md-outline-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .tt-md-outline-item {
   display: block;
@@ -341,16 +398,20 @@ body {
   opacity: 0.72;
   text-align: left;
   font-size: 12.5px;
-  line-height: 1.75;
-  padding: 1px 8px;
+  line-height: 1.55;
+  padding: 3px 8px;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .tt-md-outline-item:hover {
   opacity: 1;
   background: rgba(128, 128, 128, 0.1);
+}
+.tt-md-outline-item.is-active {
+  opacity: 1;
+  font-weight: 600;
+  background: rgba(128, 128, 128, 0.13);
 }
 .tt-md-view {
   box-sizing: border-box;
@@ -360,14 +421,12 @@ body {
 }
 /* 宽屏（全屏 / 大显示器）：阅读列跟随面板变宽并保持居中，避免全屏后在左侧堆成一窄条 */
 @media (min-width: 1700px) {
-  .tt-md,
-  .tt-md-outline {
+  .tt-md {
     max-width: 940px;
   }
 }
 @media (min-width: 2200px) {
-  .tt-md,
-  .tt-md-outline {
+  .tt-md {
     max-width: 1040px;
   }
 }
