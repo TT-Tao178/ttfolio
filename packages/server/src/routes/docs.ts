@@ -35,6 +35,8 @@ import { SETTING_KEYS } from '@ttfolio/shared';
 
 // 预览文档扩展白名单（第 40 轮）：走 /api/docs/raw 二进制通道的格式
 export const PREVIEWABLE_EXTS = ['.docx', '.pdf', '.xlsx', '.xls', '.csv'];
+// T-172：挂载文档里 md 内嵌图片也要能取字节（/api/docs/raw），仅放行图片扩展名，不改变文档列表口径
+const DOC_RAW_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.avif', '.ico'];
 const RAW_MAX_BYTES = 50 * 1024 * 1024;
 /** 项目内文档递归扫描上限：最多 8 层、500 条（与文档库浏览同量级，防大仓库拖垮列表） */
 export const DOC_SCAN_MAX_DEPTH = 8;
@@ -569,7 +571,10 @@ export const docsRoutes: FastifyPluginAsync = async (app) => {
     const q = req.query as { projectId?: string; path?: string; mountId?: string };
     if (q.projectId === undefined || q.path === undefined) return fail('BAD_REQUEST', '缺少参数');
     const lower = q.path.toLowerCase();
-    if (!PREVIEWABLE_EXTS.some((ext) => lower.endsWith(ext))) {
+    const rawAllowed =
+      PREVIEWABLE_EXTS.some((ext) => lower.endsWith(ext)) ||
+      DOC_RAW_IMAGE_EXTS.some((ext) => lower.endsWith(ext));
+    if (!rawAllowed) {
       return fail('BAD_REQUEST', '该格式不支持预览');
     }
     try {
