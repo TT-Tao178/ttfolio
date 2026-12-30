@@ -102,8 +102,18 @@ test('文件页签与文档页签：md 默认渲染、图片可见、切编辑�
   await page.locator('[data-testid="project-tabs"] .ant-tabs-tab', { hasText: '文档' }).click();
   await page.locator('.ant-list-item', { hasText: 'README.md' }).first().click();
   await expect(view).toBeVisible({ timeout: 8000 });
+  // 左侧大纲默认关闭，点头部侧栏图标才展开；可反复开关
+  const outline = page.locator('[data-testid="md-outline"]');
+  const outlineToggle = page.locator('[data-testid="md-outline-toggle"]');
+  await expect(outline).toHaveCount(0);
+  await outlineToggle.click();
+  await expect(outline).toBeVisible();
   await expect(page.locator('[data-testid="md-outline-item"]').first()).toHaveText('渲染总览');
   await expect(page.locator('[data-testid="md-outline-item"]')).toHaveCount(4);
+  await outline.locator('[data-testid="md-outline-close"]').click();
+  await expect(outline).toHaveCount(0);
+  await outlineToggle.click();
+  await expect(outline).toBeVisible();
   await view.evaluate((el) => {
     (el as HTMLElement).scrollTop = 0;
   });
