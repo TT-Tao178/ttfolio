@@ -63,7 +63,8 @@ interface Props {
 
 export default function MarkdownPreview({ content, projectId, mountId, basePath }: Props): React.JSX.Element {
   // T-148：Markdown 里的相对图片走 /raw，需要内容票据（票到货后重渲染换 URL）
-  useContentTicket(projectId);
+  const ticket = useContentTicket(projectId);
+  const ticketReady = ticket !== null;
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   useEffect(() => {
@@ -102,6 +103,7 @@ export default function MarkdownPreview({ content, projectId, mountId, basePath 
         alt={props.alt ?? ''}
         projectId={projectId}
         mountId={mountId}
+        ticketReady={ticketReady}
         onZoom={(src, alt) => setZoom({ src, alt })}
       />
     );
@@ -211,14 +213,39 @@ interface MdImageProps {
   alt: string;
   projectId: string;
   mountId: string | null;
+  /** 内容票据是否就绪：项目内图片等票到齐再发请求，避免首发无票 401 把 failed 粘住 */
+  ticketReady: boolean;
   onZoom: (src: string, alt: string) => void;
 }
 
 /** md 图片：按解析结果分流（项目 /raw、挂载 blob、外链占位、坏路径占位）+ 点击放大。 */
-function MdImage({ target, rawSrc, alt, projectId, mountId, onZoom }: MdImageProps): React.JSX.Element {
+function MdImage({
+  target,
+  rawSrc,
+  alt,
+  projectId,
+  mountId,
+  ticketReady,
+  onZoom,
+}: MdImageProps): React.JSX.Element {
   const mountPath = target.kind === 'mount' ? target.path : null;
   const [failed, setFailed] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const src =
+    target.kind === 'project'
+      ? ticketReady
+        ? rawUrl(projectId, target.rel)
+        : null
+      : target.kind === 'data'
+        ? target.url
+        : target.kind === 'mount'
+          ? blobUrl
+          : null;
+
+  // src 变化（票据到货 / 挂载 blob 就绪）时清掉上一次的失败态，避免 401/换 URL 后仍停在占位
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   // 挂载文档：/raw 只服务项目内文件，图片经 /api/docs/raw 取回后转 blob URL
   useEffect(() => {
@@ -234,7 +261,6 @@ function MdImage({ target, rawSrc, alt, projectId, mountId, onZoom }: MdImagePro
           return;
         }
         setBlobUrl(url);
-        setFailed(false);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -263,8 +289,6 @@ function MdImage({ target, rawSrc, alt, projectId, mountId, onZoom }: MdImagePro
       </span>
     );
   }
-  const src =
-    target.kind === 'project' ? rawUrl(projectId, target.rel) : target.kind === 'data' ? target.url : blobUrl;
   if (src === null) {
     return (
       <span className="tt-md-img-note" data-testid="md-image-loading">
