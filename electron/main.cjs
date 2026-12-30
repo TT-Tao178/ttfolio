@@ -70,6 +70,7 @@ const http = require('node:http');
 const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const { attachContextMenu } = require('./context-menu.cjs');
 
 // 打包版（Windows GUI 子系统）没有控制台：往 stdout/stderr 写会抛 EPIPE。
 // 未处理时 Node 当作未捕获异常，Electron 直接弹「A JavaScript error occurred in the
@@ -591,6 +592,8 @@ async function boot() {
 
   const state = loadWindowState({ width: 1440, height: 900 });
   win = new BrowserWindow(withRememberedBounds(state));
+  // 右键菜单：Electron 没有浏览器自带菜单，挂上主进程原生菜单（复制/剪切/粘贴/全选/复制图片/链接）
+  attachContextMenu(win);
   if (state.maximized === true) win.maximize();
   /**
    * 窗口打开/导航策略（2026-11-15 体检 P2）：
