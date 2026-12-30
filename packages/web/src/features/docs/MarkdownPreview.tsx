@@ -359,7 +359,7 @@ function MdCodeBlock({ langId, code }: { langId: string; code: string }): React.
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <div ref={hostRef} className="tt-mono tt-md-pre" style={{ fontSize: 12 }} />
+      <div ref={hostRef} className="tt-mono tt-md-pre" />
     </div>
   );
 }
