@@ -39,6 +39,7 @@ import { PaneSplit } from '@/components/PaneSplit';
 import { ImagePreview } from './ImagePreview';
 import { MoveCopyModal } from './MoveCopyModal';
 import { OfficePreview } from '@/features/docs/OfficePreview';
+import MarkdownDoc from '@/features/docs/MarkdownDoc';
 import { resolveViewer } from './viewerDispatch';
 import { ComparePickModal } from '@/features/compare/ComparePickModal';
 import { visibleKeysInOrder, rangeSelect, type TreeNodeLike } from './treeSelect';
@@ -705,6 +706,9 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
               <OfficePreview projectId={projectId} path={openPath} mountId={null} />
             ) : isImage ? (
               <ImagePreview projectId={projectId} path={openPath} />
+            ) : resolveViewer(openPath) === 'markdown' ? (
+              // T-171：.md / .markdown 走 MarkdownDoc——默认渲染（不落 CodeMirror 源码），可切编辑
+              <MarkdownDoc projectId={projectId} path={openPath} />
             ) : (
               <EditorPane projectId={projectId} path={openPath} />
             )}
