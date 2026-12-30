@@ -1,11 +1,10 @@
-/** 文档页签（FR-6.x）：项目内文档 + 挂载 + Markdown 阅读编辑 + 大纲 + 原文切换。 */
-import { Alert, App, Button, Empty, Input, List, Modal, Segmented, Space, Spin, Tag, Tree } from 'antd';
-import React, { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+/** 文档页签（FR-6.x）：项目内文档 + 外部挂载 + Markdown 查看/编辑（T-171 起统一走 MarkdownDoc，默认渲染可切编辑）+ 大纲。 */
+import { Alert, App, Button, Empty, Input, List, Modal, Space, Tag } from 'antd';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from '@/lib/api';
-import MarkdownPreview from './MarkdownPreview';
+import MarkdownDoc from './MarkdownDoc';
 import { OfficePreview } from './OfficePreview';
-import { relTime } from '@/lib/format';
 import { PaneSplit } from '@/components/PaneSplit';
 import { SEMANTIC } from '@/theme/tokens';
 
@@ -19,10 +18,11 @@ interface DocItem {
 }
 
 export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<DocItem | null>(null);
-  const [mode, setMode] = useState<'read' | 'edit'>('read');
+  /** T-171：当前文档未保存（MarkdownDoc 上报）——切文档前先确认，不悄悄丢改动 */
+  const [dirty, setDirty] = useState(false);
   const [mountOpen, setMountOpen] = useState(false);
   const [mountPath, setMountPath] = useState('');
   const [pickingFile, setPickingFile] = useState(false);
@@ -40,46 +40,28 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
   });
 
   // 预览文档（第 40 轮：Word/PDF/Excel）不走文本接口——二进制文件经编码检测会损坏，
-  // 由 OfficePreview 走 /api/docs/raw 二进制通道；编辑模式对其禁用（只读）。
+  // 由 OfficePreview 走 /api/docs/raw 二进制通道，只读；其余文档由 MarkdownDoc 承载查看/编辑。
   const isPreviewable = selected !== null && /\.(docx|pdf|xlsx|xls|csv)$/i.test(selected.path);
-  const content = useQuery({
-    queryKey: ['doc-content', projectId, selected?.path, selected?.mountId],
-    queryFn: () =>
-      api.get<{ content: string; mtime: string; size: number; hash: string; encoding: string; eol: string }>(
-        '/api/docs/content',
-        { projectId, path: selected?.path ?? '', mountId: selected?.mountId ?? '' },
-      ),
-    enabled: selected !== null && mode === 'read' && !isPreviewable,
-  });
 
-  const outline = useMemo(() => {
-    const lines = (content.data?.content ?? '').split('\n');
-    return lines
-      .map((l, i) => ({ l, i }))
-      .filter(({ l }) => /^#{1,4}\s/.test(l))
-      .map(({ l, i }) => ({
-        level: (l.match(/^#+/) ?? ['#'])[0].length,
-        text: l.replace(/^#+\s*/, ''),
-        line: i,
-      }));
-  }, [content.data]);
-
-  // 大纲跳转：大纲条目按内容顺序生成，与渲染出的 h1-h4 的 DOM 顺序一一对应，
-  // 按索引取标题元素 scrollIntoView（由预览滚动容器承接）
-  const previewRef = React.useRef<HTMLDivElement | null>(null);
-  const scrollToHeading = (index: number): void => {
-    const headings = previewRef.current?.querySelectorAll('.tt-md h1, .tt-md h2, .tt-md h3, .tt-md h4');
-    headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const selectDoc = (d: DocItem): void => {
+    if (selected !== null && selected.path === d.path && selected.mountId === d.mountId) return;
+    const apply = (): void => {
+      setDirty(false);
+      setSelected(d);
+    };
+    if (dirty) {
+      // T-171：显式保存后才落盘——切文档前必须确认（运行中的 MarkdownDoc 实例按 key 重建）
+      modal.confirm({
+        title: '切换文档？',
+        content: '当前文档有未保存的修改，切换后会丢失。',
+        okText: '放弃修改并切换',
+        cancelText: '继续编辑',
+        onOk: apply,
+      });
+      return;
+    }
+    apply();
   };
-
-  const saveDoc = useMutation({
-    mutationFn: (body: unknown) => api.put('/api/docs/content', body),
-    onSuccess: () => {
-      void message.success('文档已保存');
-      void queryClient.invalidateQueries({ queryKey: ['doc-content', projectId] });
-    },
-    onError: (e) => void message.error(e instanceof ApiClientError ? e.message : '保存失败'),
-  });
 
   return (
     <div style={{ height: '100%', overflow: 'hidden' }}>
@@ -111,13 +93,7 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
               header={<strong>项目内文档</strong>}
               dataSource={(data?.docs ?? []).filter((d) => d.source === 'project')}
               renderItem={(d) => (
-                <List.Item
-                  style={{ padding: '2px 0', cursor: 'pointer' }}
-                  onClick={() => {
-                    setSelected(d);
-                    setMode('read');
-                  }}
-                >
+                <List.Item style={{ padding: '2px 0', cursor: 'pointer' }} onClick={() => selectDoc(d)}>
                   <span className="tt-ellipsis tt-mono" style={{ fontSize: 12, flex: 1 }}>
                     {d.path}
                   </span>
@@ -138,10 +114,8 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
                     opacity: d.existsOk ? 1 : 0.45,
                   }}
                   onClick={() => {
-                    if (d.existsOk) {
-                      setSelected(d);
-                      setMode('read');
-                    } else void message.warning('路径不存在：可重新定位或解绑（文档根页可操作）');
+                    if (d.existsOk) selectDoc(d);
+                    else void message.warning('路径不存在：可重新定位或解绑（文档根页可操作）');
                   }}
                 >
                   <span className="tt-ellipsis" style={{ fontSize: 12, flex: 1 }}>
@@ -157,7 +131,7 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
           <div
             style={{
               height: '100%',
-              overflow: 'auto',
+              overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
@@ -169,103 +143,39 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
                 description="选择左侧文档阅读"
                 style={{ marginTop: 64 }}
               />
-            ) : (
+            ) : isPreviewable ? (
               <>
                 <Space style={{ marginBottom: 6 }}>
                   <span className="tt-ellipsis tt-mono" style={{ fontSize: 12, maxWidth: 420 }}>
                     {selected.label}
                   </span>
-                  {content.data !== undefined && <Tag>{relTime(content.data.mtime)}</Tag>}
-                  <Segmented
-                    options={[
-                      { label: '阅读', value: 'read' },
-                      { label: '编辑', value: 'edit', disabled: isPreviewable },
-                    ]}
-                    value={isPreviewable ? 'read' : mode}
-                    onChange={(v) => setMode(v as 'read' | 'edit')}
-                  />
-                  {isPreviewable && <span style={{ fontSize: 12, opacity: 0.55 }}>只读预览格式</span>}
-                  {mode === 'edit' && (
-                    <DocEditor
-                      projectId={projectId}
-                      item={selected}
-                      onSave={(c, b) =>
-                        saveDoc.mutate({
-                          projectId,
-                          path: selected.path,
-                          mountId: selected.mountId ?? undefined,
-                          content: c,
-                          ...b,
-                        })
-                      }
-                    />
-                  )}
+                  <Tag>只读预览格式</Tag>
                 </Space>
-                {outline.length > 0 && (
-                  <Tree
-                    style={{ marginBottom: 6, maxHeight: 140, overflow: 'auto' }}
-                    treeData={outline.map((o, i) => ({
-                      key: `${o.line}`,
-                      title: (
-                        <span style={{ cursor: 'pointer' }} onClick={() => scrollToHeading(i)}>
-                          {'　'.repeat(o.level - 1)}
-                          {o.text}
-                        </span>
-                      ),
-                    }))}
-                    defaultExpandedKeys={[]}
-                    selectable={false}
-                  />
-                )}
-                {content.isLoading ? (
-                  <Spin style={{ margin: '48px auto', display: 'block' }} />
-                ) : mode === 'read' && isPreviewable ? (
-                  <div
-                    style={{
-                      flex: 1,
-                      overflow: 'auto',
-                      background: SEMANTIC.layoutBg,
-                      borderRadius: 8,
-                      padding: 16,
-                    }}
-                    data-testid="office-preview"
-                  >
-                    <OfficePreview projectId={projectId} path={selected.path} mountId={selected.mountId} />
-                  </div>
-                ) : mode === 'read' ? (
-                  <div
-                    ref={previewRef}
-                    style={{
-                      flex: 1,
-                      overflow: 'auto',
-                      background: SEMANTIC.layoutBg,
-                      borderRadius: 8,
-                      padding: 16,
-                    }}
-                  >
-                    <MarkdownPreview
-                      content={content.data?.content ?? ''}
-                      projectId={projectId}
-                      mountId={selected.mountId}
-                      basePath={selected.path}
-                    />
-                  </div>
-                ) : (
-                  <DocEditorInline
-                    projectId={projectId}
-                    item={selected}
-                    onSave={(c, b) =>
-                      saveDoc.mutate({
-                        projectId,
-                        path: selected.path,
-                        mountId: selected.mountId ?? undefined,
-                        content: c,
-                        ...b,
-                      })
-                    }
-                  />
-                )}
+                <div
+                  style={{
+                    flex: 1,
+                    overflow: 'auto',
+                    background: SEMANTIC.layoutBg,
+                    borderRadius: 8,
+                    padding: 16,
+                  }}
+                  data-testid="office-preview"
+                >
+                  <OfficePreview projectId={projectId} path={selected.path} mountId={selected.mountId} />
+                </div>
               </>
+            ) : (
+              // 统一 Markdown 文档：默认渲染（查看），可切编辑；大纲随模式切换（查看按锚点 / 编辑按源码行）
+              <MarkdownDoc
+                key={`${selected.mountId ?? 'project'}|${selected.path}`}
+                projectId={projectId}
+                path={selected.path}
+                mountId={selected.mountId}
+                source="doc"
+                outline
+                label={selected.label}
+                onDirtyChange={setDirty}
+              />
             )}
           </div>
         }
@@ -344,58 +254,4 @@ export function DocsTab({ projectId }: { projectId: string }): React.JSX.Element
       </Modal>
     </div>
   );
-}
-
-interface EditBase {
-  baseMtime: string;
-  baseSize: number;
-  baseHash: string;
-}
-
-function DocEditorInline({
-  projectId,
-  item,
-  onSave,
-}: {
-  projectId: string;
-  item: DocItem;
-  onSave: (content: string, base: EditBase) => void;
-}): React.JSX.Element {
-  const { data } = useQuery({
-    queryKey: ['doc-content', projectId, item.path, item.mountId],
-    queryFn: () =>
-      api.get<{ content: string; mtime: string; size: number; hash: string }>('/api/docs/content', {
-        projectId,
-        path: item.path,
-        mountId: item.mountId ?? '',
-      }),
-    enabled: item !== null,
-  });
-  const [text, setText] = useState<string | null>(null);
-  const value = text ?? data?.content ?? '';
-  return (
-    <Input.TextArea
-      className="tt-mono"
-      style={{ flex: 1, fontSize: 13, minHeight: 320 }}
-      value={value}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        if (data !== undefined && text !== null)
-          onSave(text, { baseMtime: data.mtime, baseSize: data.size, baseHash: data.hash });
-      }}
-    />
-  );
-}
-
-function DocEditor({
-  onSave,
-  item,
-}: {
-  projectId: string;
-  item: DocItem;
-  onSave: (content: string, base: EditBase) => void;
-}): React.JSX.Element {
-  void onSave;
-  void item;
-  return <span style={{ fontSize: 12, opacity: 0.6 }}>编辑后失焦即保存（含冲突校验）</span>;
 }
