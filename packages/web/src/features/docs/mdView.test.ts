@@ -146,4 +146,13 @@ describe('md 图片路径解析（T-172）', () => {
       url: 'https://example.com/a.png',
     });
   });
+
+  it('mdLineOffset：CRLF / CR 换行与 LF 计算结果一致（CodeMirror 文档内换行按 1 字符计）', () => {
+    const lf = ['a', 'bb', 'ccc'].join('\n');
+    expect(mdLineOffset(lf, 1)).toBe(2);
+    expect(mdLineOffset(lf, 2)).toBe(5);
+    expect(mdLineOffset('a\r\nbb\r\nccc', 2)).toBe(5);
+    expect(mdLineOffset('a\rbb\rccc', 2)).toBe(5);
+    expect(mdLineOffset(lf, 99)).toBe(lf.length);
+  });
 });
