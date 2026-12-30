@@ -80,6 +80,8 @@ export interface SettingsShape {
     /** 窗口嵌入面板宽度与上次选择的窗口（FR-14.3） */
     embedWidth?: number;
     embedSource?: string;
+    /** Markdown 左侧大纲展开状态（默认展开） */
+    mdOutlineOpen?: boolean;
   };
   /** 自定义「我的视图」（FR-4.11 / KNOWN-GAPS #5） */
   customViews: CustomView[];
