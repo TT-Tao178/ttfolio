@@ -41,7 +41,9 @@ body {
 
 /* Markdown 阅读区（T-171 重做：宽松行距、去硬边框、轻量表格 / 代码块，不写死色值） */
 .tt-md {
+  width: 100%;
   max-width: 860px;
+  margin-inline: auto;
   font-size: 15px;
   line-height: 1.85;
   word-break: break-word;
@@ -267,9 +269,11 @@ body {
   cursor: pointer;
 }
 .tt-md-outline {
+  width: 100%;
+  max-width: 860px;
   max-height: 112px;
   overflow: auto;
-  margin: 0 0 10px;
+  margin: 0 auto 10px;
   padding: 0 0 8px;
   border-bottom: 1px solid rgba(128, 128, 128, 0.14);
 }
@@ -295,7 +299,23 @@ body {
   background: rgba(128, 128, 128, 0.1);
 }
 .tt-md-view {
+  box-sizing: border-box;
   padding: 6px 8px 36px;
+  /* 居中栏两侧对称预留滚动条槽，窗口变宽时正文列不左右抖动 */
+  scrollbar-gutter: stable both-edges;
+}
+/* 宽屏（全屏 / 大显示器）：阅读列跟随面板变宽并保持居中，避免全屏后在左侧堆成一窄条 */
+@media (min-width: 1700px) {
+  .tt-md,
+  .tt-md-outline {
+    max-width: 940px;
+  }
+}
+@media (min-width: 2200px) {
+  .tt-md,
+  .tt-md-outline {
+    max-width: 1040px;
+  }
 }
 
 /* diff 视图 */
