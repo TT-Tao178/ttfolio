@@ -1,7 +1,10 @@
-/** 编辑器（FR-4.3/4.4/4.8）：CodeMirror 6 + 未保存圆点 + Ctrl+S + 冲突三选一 + 草稿 1s 防抖 + 外部修改提示。 */
+/** 编辑器（FR-4.3/4.4/4.8）：CodeMirror 6 + 未保存圆点 + Ctrl+S + 冲突三选一 + 草稿 1s 防抖 + 外部修改提示。
+ *  T-171：统一承担文件页签与文档页签的 Markdown 查看/编辑——
+ *  查看态渲染 MarkdownPreview（默认），编辑态才出 CodeMirror 源码；Ctrl+E 切换查看/编辑；
+ *  source='doc' 走 /api/docs/content（支持外部挂载 mountId），不参与草稿；显式保存，去掉 onBlur 自动保存。 */
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
-import { Alert, Button, Modal, Space, Tag, App } from 'antd';
+import { Alert, Button, Modal, Segmented, Space, Tag, App } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,25 +14,53 @@ import { DRAFT_DEBOUNCE_MS } from '@ttfolio/shared';
 import { useAppStore } from '@/app/store';
 import { useSettings } from '@/app/settings';
 import { langExtension } from './langExt';
+import { isMarkdownPath } from './viewerDispatch';
+import MarkdownPreview from '@/features/docs/MarkdownPreview';
+import { mdLineOffset, parseMdHeadings } from '@/features/docs/mdView';
 import { cmTheme, cmHighlight } from '@/theme/codemirror';
 import { chordMatches, effectiveChord, parseChord } from '@/features/command/registry';
 import { SEMANTIC } from '@/theme/tokens';
 import { useSettingsDark } from './useDark';
 
+/** 文件面板拿到的内容：文件接口与文档接口的公共字段（文档接口没有二进制/过大标记）。 */
+type PaneFile = Pick<FileContent, 'content' | 'encoding' | 'eol' | 'mtime' | 'size' | 'hash'> &
+  Partial<Pick<FileContent, 'isBinary' | 'tooLarge' | 'truncated' | 'readonlyFs'>>;
+
 interface Props {
   projectId: string;
   path: string;
+  /** T-171：'file' 文件页签（/api/fs/file + 草稿）；'doc' 文档页签（/api/docs/content，支持挂载） */
+  source?: 'file' | 'doc';
+  /** 文档页签的外部挂载 id；项目内文件/文档传 null */
+  mountId?: string | null;
+  /** 文档页签：显示大纲（查看态按标题锚点跳转，编辑态按源码行跳转） */
+  outline?: boolean;
+  /** 顶部显示的标题（挂载文档显示 label）；缺省用 path */
+  label?: string;
+  /** 未保存状态变化（宿主用于切换文档前确认） */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface ConflictState {
   disk: DiskVersionInfo;
 }
 
-export function EditorPane({ projectId, path }: Props): React.JSX.Element {
+export function EditorPane({
+  projectId,
+  path,
+  source = 'file',
+  mountId = null,
+  outline = false,
+  label,
+  onDirtyChange,
+}: Props): React.JSX.Element {
   const dark = useSettingsDark();
   const { settings } = useSettings();
   const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
+  const isFileSource = source === 'file';
+  /** Markdown 渲染态：文档页签的所有文档沿用原口径走渲染；文件页签只对 .md / .markdown */
+  const rendered = source === 'doc' || isMarkdownPath(path);
   const draftKey = `${projectId}|${path}`;
   const pathKey = `${projectId}:${path}`.toLowerCase();
   // 编辑模式（用户需求：防误改）——默认只读，点「编辑」进入可改，
@@ -55,6 +86,12 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 渲染态滚动容器 / 编辑态 CodeMirror 视图（T-171 大纲跳转用） */
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<EditorView | null>(null);
+  const [outlineItems, setOutlineItems] = useState<
+    Array<{ level: number; text: string; id?: string; line?: number }>
+  >([]);
 
   // 切文件自动退出编辑态：新文件必须重新点「编辑」才能改（防误改）
   useEffect(() => {
@@ -97,9 +134,34 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
    */
   const loadedRef = useRef<{ version: string; draftApplied: boolean } | null>(null);
 
+  /** 文档页签：未保存时切文档前确认（由宿主用 onDirtyChange 接住）；文件页签由草稿保护兜底 */
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  /** T-171：Ctrl/Cmd+E 切换 查看 ↔ 编辑（Markdown 渲染态才有；切回查看保留当前缓冲区与未保存状态） */
+  useEffect(() => {
+    if (!rendered) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== 'e') return;
+      e.preventDefault();
+      setEditMode((prev) => !prev);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rendered]);
+
+  const fileQueryKey =
+    source === 'doc'
+      ? (['doc-content', projectId, path, mountId] as const)
+      : (['file', projectId, path] as const);
   const { data: file, error } = useQuery({
-    queryKey: ['file', projectId, path],
-    queryFn: () => api.get<FileContent>('/api/fs/file', { projectId, path }),
+    queryKey: fileQueryKey,
+    queryFn: () =>
+      source === 'doc'
+        ? api.get<PaneFile>('/api/docs/content', { projectId, path, mountId: mountId ?? '' })
+        : api.get<PaneFile>('/api/fs/file', { projectId, path }),
   });
 
   const { data: draft, isFetchedAfterMount: draftFetchedAfterMount } = useQuery({
@@ -109,7 +171,8 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
         scope: 'project_file',
         pathKey,
       }),
-    enabled: file !== undefined,
+    // 文档页签（含挂载文档）不走草稿：草稿 API 只覆盖项目内文件
+    enabled: isFileSource && file !== undefined,
     // 必须每次挂载都重取：全局 staleTime=15s 会让"刚打开过、当时没有草稿"的 null 结果被缓存住，
     // 于是后退/前进或切标签回来时（组件重新挂载）拿到陈旧的 null → 有草稿却不恢复。
     staleTime: 0,
@@ -124,7 +187,7 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
     // 重新挂载时 draft 会先是**缓存的旧值**（常见是 null），那时若判为就绪，
     // 第一轮就会把 draftApplied 标 true，真正取回草稿的那一轮被 early-return 跳过 →
     // 编辑器停在磁盘内容、未保存圆点熄灭（实测：后退→前进后草稿内容消失）。
-    const draftReady = draft !== undefined && draftFetchedAfterMount;
+    const draftReady = !isFileSource || (draft !== undefined && draftFetchedAfterMount);
     const applied = loadedRef.current;
     const sameVersion = applied !== null && applied.version === version;
     // 同一版本、草稿还没到位 → 等草稿那一轮再决定
@@ -138,6 +201,7 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
       return;
     }
     const hasDraft =
+      isFileSource &&
       !forceReload &&
       draft !== null &&
       draft !== undefined &&
@@ -174,7 +238,7 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
     setForceReload(false);
     if (hasDraft) void message.info('已恢复未保存的草稿');
     loadedRef.current = { version, draftApplied: draftReady };
-  }, [file, draft, draftFetchedAfterMount, path, message, forceReload]);
+  }, [file, draft, draftFetchedAfterMount, path, message, forceReload, isFileSource]);
 
   // 「外部修改」警告只在本地有未保存改动时出现（上面载入 effect 的 sameFile && dirty 分支）：
   // 干净状态下磁盘变了会由载入 effect 静默整块重载（无内容可丢），不再弹警告——
@@ -185,27 +249,49 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
       if (base === null || saving) return;
       setSaving(true);
       try {
-        const r = await api.put<{ mtime: string; size: number; hash: string }>('/api/fs/file', {
-          projectId,
-          path,
-          content: valueRef.current,
-          baseMtime: base.mtime,
-          baseSize: base.size,
-          baseHash: base.hash,
-          encoding: base.encoding,
-          eol: base.eol,
-          force,
-        });
+        const r = await api.put<{ mtime: string; size: number; hash: string }>(
+          source === 'doc' ? '/api/docs/content' : '/api/fs/file',
+          source === 'doc'
+            ? {
+                projectId,
+                path,
+                mountId: mountId ?? undefined,
+                content: valueRef.current,
+                baseMtime: base.mtime,
+                baseSize: base.size,
+                baseHash: base.hash,
+                encoding: base.encoding,
+                eol: base.eol,
+                force,
+              }
+            : {
+                projectId,
+                path,
+                content: valueRef.current,
+                baseMtime: base.mtime,
+                baseSize: base.size,
+                baseHash: base.hash,
+                encoding: base.encoding,
+                eol: base.eol,
+                force,
+              },
+        );
         setBase({ ...base, mtime: r.mtime, size: r.size, hash: r.hash });
         setDirty(false);
         setConflict(null);
-        void api.del('/api/drafts', { scope: 'project_file', pathKey }).catch(() => {});
-        useAppStore.getState().clearDirty(draftKey);
         void message.success('已保存');
-        await queryClient.invalidateQueries({ queryKey: ['file', projectId, path] });
-        // 体检 P0：保存成功必须同步清 ['draft'] 缓存（服务端草稿已删）——否则重取文件后
-        // 载入 effect 拿陈旧草稿与磁盘比对判 hasDraft=true，把编辑器打回保存前版本
-        queryClient.setQueryData(['draft', pathKey], null);
+        if (isFileSource) {
+          void api.del('/api/drafts', { scope: 'project_file', pathKey }).catch(() => {});
+          useAppStore.getState().clearDirty(draftKey);
+          await queryClient.invalidateQueries({ queryKey: ['file', projectId, path] });
+          // 体检 P0：保存成功必须同步清 ['draft'] 缓存（服务端草稿已删）——否则重取文件后
+          // 载入 effect 拿陈旧草稿与磁盘比对判 hasDraft=true，把编辑器打回保存前版本
+          queryClient.setQueryData(['draft', pathKey], null);
+        } else {
+          // 文档页签：文档内容与文档列表都可能有依赖方（祖先/大纲）
+          await queryClient.invalidateQueries({ queryKey: ['doc-content', projectId] });
+          void queryClient.invalidateQueries({ queryKey: ['docs', projectId] });
+        }
       } catch (e) {
         if (e instanceof ApiClientError && e.code === 'MTIME_CONFLICT') {
           const detail = e.detail as { current: DiskVersionInfo } | undefined;
@@ -217,7 +303,7 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
         setSaving(false);
       }
     },
-    [base, projectId, path, pathKey, draftKey, message, queryClient, saving],
+    [base, projectId, path, pathKey, draftKey, message, queryClient, saving, source, mountId, isFileSource],
   );
 
   // 保存快捷键（FR-11.4 / FR-13.6）：按设置里的绑定匹配（可改绑）；命令面板「保存」广播事件同一条路。
@@ -245,10 +331,11 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
     };
   }, [save, settings.keybindings, editMode, dirty]);
 
-  // 草稿 1s 防抖（C-07）
+  // 草稿 1s 防抖（C-07）：只针对文件页签的项目内文件；文档页签不走草稿（显式保存 + 切文档确认）
   const onChange = (v: string): void => {
     setValue(v);
     if (!dirty) setDirty(true);
+    if (!isFileSource) return;
     useAppStore.getState().markDirty(draftKey);
     if (draftTimer.current !== null) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
@@ -295,6 +382,49 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
     return () => clearTimeout(t);
   }, [settings.autoSave, dirty, value, saving, conflict, base, save]);
 
+  // T-171：Markdown 大纲——查看态从渲染后的 h1~h4 读锚点（与 MarkdownPreview 的 id 同源），
+  // 编辑态从源码解析（行号用于 CodeMirror 定位）；切模式/改内容都重建。
+  useEffect(() => {
+    if (!rendered || !outline) {
+      setOutlineItems((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    if (editMode) {
+      setOutlineItems(parseMdHeadings(value).map((h) => ({ level: h.level, text: h.text, line: h.line })));
+      return;
+    }
+    const host = previewRef.current;
+    if (host === null) return;
+    const nodes = host.querySelectorAll('h1, h2, h3, h4');
+    setOutlineItems(
+      Array.from(nodes).map((el) => ({
+        level: Number(el.tagName.charAt(1)),
+        text: el.textContent ?? '',
+        id: el.id,
+      })),
+    );
+  }, [rendered, outline, editMode, value]);
+
+  const jumpOutline = (item: { id?: string; line?: number }): void => {
+    if (item.line !== undefined) {
+      const view = editorRef.current;
+      if (view === null) return;
+      const pos = Math.min(view.state.doc.length, mdLineOffset(valueRef.current, item.line));
+      view.dispatch({
+        selection: { anchor: pos },
+        effects: EditorView.scrollIntoView(pos, { y: 'start' }),
+      });
+      view.focus();
+      return;
+    }
+    if (item.id !== undefined) {
+      const host = previewRef.current;
+      if (host === null) return;
+      const hit = Array.from(host.querySelectorAll('h1, h2, h3, h4')).find((el) => el.id === item.id);
+      hit?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   if (error !== undefined && error !== null) {
     // 目录被误当文件打开时给出可读提示（后端已把 EISDIR 映射为业务错误码 IS_DIRECTORY）
     if (error instanceof ApiClientError && error.code === 'IS_DIRECTORY') {
@@ -336,8 +466,8 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
       data-path={path}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
-        <span className="tt-mono tt-ellipsis" style={{ fontSize: 12 }}>
-          {path}
+        <span className="tt-mono tt-ellipsis" style={{ fontSize: 12 }} title={path}>
+          {label ?? path}
         </span>
         {dirty && (
           <span
@@ -357,12 +487,20 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
         <Tag>{file.encoding}</Tag>
         <Tag>{file.eol}</Tag>
         <div style={{ flex: 1 }} />
-        <Space>
-          {editMode ? (
-            <>
-              <Tag color="orange" style={{ marginRight: 0 }} data-testid="edit-mode-tag">
-                编辑中
-              </Tag>
+        {rendered ? (
+          <Space size={6}>
+            <Segmented
+              size="small"
+              value={editMode ? 'edit' : 'view'}
+              onChange={(v) => {
+                setEditMode(v === 'edit');
+              }}
+              options={[
+                { value: 'view', label: <span data-testid="md-view-tab">查看</span> },
+                { value: 'edit', label: <span data-testid="edit-btn">编辑</span> },
+              ]}
+            />
+            {editMode && (
               <Button
                 size="small"
                 type="primary"
@@ -372,22 +510,41 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
               >
                 保存 (Ctrl+S)
               </Button>
-              <Button size="small" onClick={exitEdit} data-testid="exit-edit-btn">
-                取消编辑
+            )}
+          </Space>
+        ) : (
+          <Space>
+            {editMode ? (
+              <>
+                <Tag color="orange" style={{ marginRight: 0 }} data-testid="edit-mode-tag">
+                  编辑中
+                </Tag>
+                <Button
+                  size="small"
+                  type="primary"
+                  disabled={!dirty || saving}
+                  onClick={() => void save(false)}
+                  data-testid="save-btn"
+                >
+                  保存 (Ctrl+S)
+                </Button>
+                <Button size="small" onClick={exitEdit} data-testid="exit-edit-btn">
+                  取消编辑
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="small"
+                type="primary"
+                icon={<EditOutlined />}
+                onClick={() => setEditMode(true)}
+                data-testid="edit-btn"
+              >
+                编辑
               </Button>
-            </>
-          ) : (
-            <Button
-              size="small"
-              type="primary"
-              icon={<EditOutlined />}
-              onClick={() => setEditMode(true)}
-              data-testid="edit-btn"
-            >
-              编辑
-            </Button>
-          )}
-        </Space>
+            )}
+          </Space>
+        )}
       </div>
       {externalChanged && (
         <Alert
@@ -402,7 +559,7 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
                 onClick={() => {
                   setExternalChanged(false);
                   setForceReload(true);
-                  void queryClient.invalidateQueries({ queryKey: ['file', projectId, path] });
+                  void queryClient.invalidateQueries({ queryKey: fileQueryKey });
                 }}
               >
                 重新加载
@@ -414,22 +571,63 @@ export function EditorPane({ projectId, path }: Props): React.JSX.Element {
           }
         />
       )}
-      <div style={{ flex: 1, overflow: 'auto', border: `1px solid ${SEMANTIC.split}`, borderRadius: 6 }}>
-        <CodeMirror
-          value={value}
-          height="100%"
-          theme={dark ? 'dark' : 'light'}
-          editable={editMode}
-          extensions={[
-            langExtension(path),
-            cmTheme(dark),
-            cmHighlight(dark, settings.syntaxScheme),
-            EditorView.lineWrapping,
-          ]}
-          onChange={onChange}
-          basicSetup={{ foldGutter: true, autocompletion: false }}
-        />
-      </div>
+      {rendered && outline && outlineItems.length > 0 && (
+        <div className="tt-md-outline" data-testid="md-outline">
+          {outlineItems.map((item, i) => (
+            <button
+              key={`${item.line ?? item.id ?? ''}-${i}`}
+              type="button"
+              className="tt-md-outline-item"
+              style={{ paddingLeft: 8 + (item.level - 1) * 12 }}
+              title={item.text}
+              onClick={() => jumpOutline(item)}
+              data-testid="md-outline-item"
+            >
+              {item.text}
+            </button>
+          ))}
+        </div>
+      )}
+      {rendered && !editMode ? (
+        <div
+          ref={previewRef}
+          data-testid="markdown-view"
+          style={{
+            flex: 1,
+            overflow: 'auto',
+            border: `1px solid ${SEMANTIC.split}`,
+            borderRadius: 6,
+            padding: '10px 16px',
+          }}
+        >
+          <MarkdownPreview
+            content={value}
+            projectId={projectId}
+            mountId={source === 'doc' ? mountId : null}
+            basePath={path}
+          />
+        </div>
+      ) : (
+        <div style={{ flex: 1, overflow: 'auto', border: `1px solid ${SEMANTIC.split}`, borderRadius: 6 }}>
+          <CodeMirror
+            value={value}
+            height="100%"
+            theme={dark ? 'dark' : 'light'}
+            editable={editMode}
+            extensions={[
+              langExtension(path),
+              cmTheme(dark),
+              cmHighlight(dark, settings.syntaxScheme),
+              EditorView.lineWrapping,
+            ]}
+            onChange={onChange}
+            onCreateEditor={(view) => {
+              editorRef.current = view;
+            }}
+            basicSetup={{ foldGutter: true, autocompletion: false }}
+          />
+        </div>
+      )}
       <Modal
         open={conflict !== null}
         title="保存冲突：文件已在磁盘上被修改"
