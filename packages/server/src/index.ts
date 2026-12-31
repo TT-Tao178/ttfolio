@@ -30,6 +30,7 @@ import { ChangeTracker, purgeChangeEvents } from './core/changes.js';
 import { pruneSnapshots } from './core/snapshots.js';
 import { autoCloseSessions, closeAutoSessionsOnExit } from './core/sessionSummary.js';
 import { enforceQuota } from './core/thumbs.js';
+import { backfillProjectMedia } from './core/mediaProbe.js';
 import { protectSecret } from './core/tokenCipher.js';
 import { getAll } from './db/sql.js';
 import { SETTING_KEYS } from '@ttfolio/shared';
@@ -293,6 +294,19 @@ async function main(): Promise<void> {
       if (pruned > 0) done(`snapshots pruned: ${pruned}`);
     } catch {
       /* 忽略 */
+    }
+    // 媒体元数据回填（T-168）：旧库升级后补齐 duration / 宽高 / 音轨 / 动图 / 首帧封面
+    try {
+      const projects = db
+        .prepare<[], { id: string; dir_path: string }>('SELECT id, dir_path FROM projects')
+        .all();
+      let updated = 0;
+      for (const p of projects) {
+        updated += await backfillProjectMedia(db, { id: p.id, dirPath: p.dir_path }, layout.thumbsDir);
+      }
+      if (updated > 0) done(`media probe backfill: ${updated} rows`);
+    } catch {
+      /* 回填失败不阻断启动 */
     }
   };
   setTimeout(deferBootMaintenance, 3000);
