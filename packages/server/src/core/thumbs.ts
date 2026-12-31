@@ -13,11 +13,23 @@ export const TIER_PX: Record<ThumbTier, number> = { g: 640, p: 1920 };
 /** 全库配额（字节）：超出按 mtime LRU 淘汰。 */
 export const THUMB_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
 
-/** 文件名白名单：新两级命名 + 旧版单级 png（兼容存量，读取端仍认）。 */
-export const THUMB_NAME_RE = /^(?:[0-9a-f]{40}(?:@[gp]\.webp|\.png))$/;
+/** 文件名白名单：新两级命名 + 首帧封面（T-168）+ 旧版单级 png（兼容存量，读取端仍认）。 */
+export const THUMB_NAME_RE = /^(?:[0-9a-f]{40}(?:@[gp]\.webp|@poster\.jpg)|[0-9a-f]{40}\.png)$/;
 
 export function thumbName(relPath: string, tier: ThumbTier): string {
   return `${createHash('sha1').update(relPath).digest('hex')}@${tier}.webp`;
+}
+
+/** 首帧封面文件名（T-168）：视频/动图首帧，与缩略图同目录、独立后缀避免被存在性索引当成缩略图。 */
+export function posterName(relPath: string): string {
+  return `${createHash('sha1').update(relPath).digest('hex')}@poster.jpg`;
+}
+
+/** 首帧封面失效键：路径 + mtime + size（任一变化即重抽）。 */
+export function posterKeyOf(relPath: string, mtime: string | null, size: number): string {
+  return createHash('sha1')
+    .update(`${relPath}|${mtime ?? ''}|${size}`)
+    .digest('hex');
 }
 
 export function legacyThumbName(relPath: string): string {
@@ -32,7 +44,8 @@ export function projectThumbDir(thumbsDir: string, projectId: string): string {
 export function listThumbNames(thumbsDir: string, projectId: string): string[] {
   const dir = projectThumbDir(thumbsDir, projectId);
   try {
-    return readdirSync(dir).filter((n) => THUMB_NAME_RE.test(n));
+    // 存在性索引只认网格/灯箱两档（T-168 的 @poster.jpg 由媒体清单直接给文件名，不进索引）
+    return readdirSync(dir).filter((n) => THUMB_NAME_RE.test(n) && !n.endsWith('@poster.jpg'));
   } catch {
     return [];
   }
