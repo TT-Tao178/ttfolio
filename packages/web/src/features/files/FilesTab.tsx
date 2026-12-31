@@ -38,6 +38,7 @@ import { EditorPane } from './EditorPane';
 import { PaneSplit } from '@/components/PaneSplit';
 import { ImagePreview } from './ImagePreview';
 import { MoveCopyModal } from './MoveCopyModal';
+import { buildRenameDeepLink } from '@/features/rename/renameDeepLink';
 import { OfficePreview } from '@/features/docs/OfficePreview';
 import MarkdownDoc from '@/features/docs/MarkdownDoc';
 import { resolveViewer } from './viewerDispatch';
@@ -431,6 +432,24 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
   const selKind = selectedPath === null ? null : findKind(treeData, selectedPath);
   /** 「新建」落点：选中目录→该目录；选中文件→其所在目录；未选→项目根 */
   const newParent = selectedPath === null ? '' : selKind === 'dir' ? selectedPath : dirnameOf(selectedPath);
+  /**
+   * 进入批量重命名时带上当前目录与已选项（FR-17.1）：
+   * 同一目录下的选中项编码成深链 select 预选；跨目录/混合选中退回"当前目录 + 文件模式"。
+   */
+  const renameDeepLinkTarget = (): string => {
+    const sel = (multiMode ? selPaths : selectedPath !== null ? [selectedPath] : []).filter((p) => p !== '');
+    const first = sel[0];
+    if (first === undefined) return buildRenameDeepLink('file', newParent);
+    const kinds = sel.map((p) => findKind(treeData, p));
+    const kind: 'file' | 'dir' = kinds.every((k) => k === 'dir') ? 'dir' : 'file';
+    const parents = new Set(sel.map((p) => dirnameOf(p)));
+    if (parents.size !== 1) return buildRenameDeepLink('file', newParent);
+    const names = sel
+      .filter((p) => (kind === 'dir' ? findKind(treeData, p) === 'dir' : findKind(treeData, p) === 'file'))
+      .map((p) => p.slice(p.lastIndexOf('/') + 1))
+      .filter((n) => n !== '');
+    return buildRenameDeepLink(kind, dirnameOf(first), names);
+  };
   // 扩展名为空时问一下服务端（按文件头嗅探）：ComfyUI 这类导出常见 `xxx_00017_png`
   // 没有点扩展名，只看扩展名会把它当文本塞进编辑器。
   const unextStat = useQuery({
@@ -472,7 +491,13 @@ export function FilesTab({ projectId }: { projectId: string }): React.JSX.Elemen
                 size="small"
                 onClick={() =>
                   openTab(
-                    { kind: 'rename', projectId, targetPath: newParent, subTab: null, scroll: 0 },
+                    {
+                      kind: 'rename',
+                      projectId,
+                      targetPath: renameDeepLinkTarget(),
+                      subTab: null,
+                      scroll: 0,
+                    },
                     '批量重命名',
                   )
                 }
