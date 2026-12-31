@@ -43,6 +43,8 @@ export const SETTING_KEYS = {
   // 界面动效开关（用户点名 2026-10-24：hover/指向动画，默认开启，可在设置关闭）
   effectsEnabled: 'effects_enabled',
   watchStabilityMs: 'watch_stability_ms',
+  // 短视频阈值（秒，T-168）：卡片悬停预览与灯箱「短片自动循环」的上限
+  mediaShortMaxSec: 'media_short_max_sec',
   autoSave: 'auto_save',
   trashRetentionDays: 'trash_retention_days',
   defaultArchDirName: 'default_arch_dir_name',
