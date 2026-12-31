@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { key: 'templates', label: '命令模板', title: '命令模板' },
   { key: 'shortcuts', label: '快捷键', title: '快捷键' },
   { key: 'watch', label: '文件监听与保存', title: '文件监听与保存' },
+  { key: 'media', label: '媒体预览', title: '媒体预览' },
   { key: 'data', label: '数据与备份', title: '数据与备份' },
   { key: 'health', label: '库体检', title: '库体检' },
   { key: 'plugins', label: '插件', title: '插件' },
