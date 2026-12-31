@@ -204,13 +204,6 @@ export function MediaTree({
         if (path === '') onScopeChange(null);
         else onScopeChange(scope === path ? null : path);
       }
-      setExpanded((prev) => {
-        if (path === '') return prev;
-        const next = new Set(prev);
-        if (next.has(path)) next.delete(path);
-        else next.add(path);
-        return next;
-      });
     } else if (row.file !== undefined) {
       onOpenFile(row.file.item);
     }
@@ -259,7 +252,13 @@ export function MediaTree({
       e.stopPropagation();
       if (row === undefined || row.type !== 'dir' || row.dir === undefined) return;
       const path = row.dir.path;
-      if (path === '') return;
+      if (path === '') {
+        // 根恒展开：→ 进第一个子节点
+        const idx = rowIndex.get(row.key) ?? -1;
+        const next = rows[idx + 1];
+        if (next !== undefined) setActiveKey(next.key);
+        return;
+      }
       if (!expanded.has(path)) {
         setExpanded((prev) => new Set([...prev, path]));
       } else {
