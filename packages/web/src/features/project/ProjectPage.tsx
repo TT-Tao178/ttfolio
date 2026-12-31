@@ -358,7 +358,7 @@ export function ProjectPage({
           ) : active === 'live' ? (
             <AgentLiveTab projectId={projectId} />
           ) : active === 'media' ? (
-            <MediaTab projectId={projectId} />
+            <MediaTab key={projectId} projectId={projectId} />
           ) : active === 'repo' ? (
             p?.agentRepoEnabled === true ? (
               <RepoTab projectId={projectId} />
