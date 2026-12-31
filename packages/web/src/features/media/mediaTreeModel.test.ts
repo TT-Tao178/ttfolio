@@ -71,6 +71,20 @@ describe('buildMediaTree（聚合 / 剪枝 / 计数 / 排序）', () => {
     expect(root.count).toBe(0);
     expect(root.children).toEqual([]);
   });
+
+  it('273 项建树 + 首次过滤 < 100ms（T-164 验收）', () => {
+    const many: MediaItem[] = [];
+    for (let i = 0; i < 273; i += 1) {
+      many.push(item(`dir${i % 9}/sub${i % 3}/file_${String(i).padStart(3, '0')}.png`));
+    }
+    const t0 = performance.now();
+    const root = buildMediaTree(many);
+    const filtered = filterMediaTree(root, 'file_1');
+    const dt = performance.now() - t0;
+    expect(root.count).toBe(273);
+    expect(filtered.count).toBeGreaterThan(0);
+    expect(dt).toBeLessThan(100);
+  });
 });
 
 describe('filterMediaTree（树搜索）', () => {
