@@ -64,6 +64,9 @@ export function useSse(onState: (s: SseState) => void, onEvent?: (e: SseEvent) =
             if (projectId !== null) {
               void queryClient.invalidateQueries({ queryKey: ['projects'] });
               void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+              // T-168/T-170：重新分析会重写媒体清单与缩略图存在性索引，必须跟着失效
+              void queryClient.invalidateQueries({ queryKey: ['media', projectId] });
+              void queryClient.invalidateQueries({ queryKey: ['thumb-index', projectId] });
             }
             break;
           case 'fs.changed':
