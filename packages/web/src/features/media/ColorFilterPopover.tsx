@@ -66,6 +66,7 @@ export function ColorFilterPopover({ value, onChange, counts }: ColorFilterPopov
         size="small"
         data-testid="media-color-popover-btn"
         aria-label="主色筛选"
+        title="按主色筛选（色桶占比 ≥ 25% 视为命中）"
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
       >
         <span
