@@ -769,6 +769,7 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // ---- 删除（进回收站，L3） ----
+  // 多条删除逐项处理：单条失败不中止整批，结果里带每项原因（T-170 媒体批量条复用）。
   app.post('/api/fs/delete', async (req) => {
     const b = (req.body ?? {}) as { projectId?: string; paths?: string[]; confirm?: boolean };
     if (b.projectId === undefined || b.paths === undefined) return fail('BAD_REQUEST', '缺少参数');
@@ -779,16 +780,21 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
       );
     }
     const db = ctx.db();
-    const ids = [];
+    const ids: string[] = [];
     const affected = { files: 0, bytes: 0 };
-    try {
-      for (const p of b.paths) {
+    const results: Array<{ path: string; ok: boolean; error?: string }> = [];
+    const donePaths: string[] = [];
+    let firstError: ReturnType<typeof toApiErrorTuple> | null = null;
+    for (const p of b.paths) {
+      try {
         const g = await resolveInProject(db, b.projectId, p, { mustExist: true });
         const before = fsx.measureTree(g.real);
-        affected.files += before.files;
-        affected.bytes += before.bytes;
         const moved = ctx.trash.moveToTrash(db, [g.real], b.projectId, g.projectRoot);
         ids.push(...moved);
+        affected.files += before.files;
+        affected.bytes += before.bytes;
+        donePaths.push(String(p).replace(/\\/g, '/'));
+        results.push({ path: String(p), ok: true });
         logActivity(db, {
           kind: 'fs.delete',
           level: 'L3',
@@ -797,17 +803,19 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
           detail: { files: before.files, bytes: before.bytes },
           actor: currentActor().actor,
         });
+      } catch (err) {
+        const tuple = toApiErrorTuple(err);
+        if (firstError === null) firstError = tuple;
+        results.push({ path: String(p), ok: false, error: tuple[1] });
       }
-    } catch (err) {
-      return fail(...toApiErrorTuple(err));
     }
-    ctx.changes.publish({
-      projectId: b.projectId,
-      relPaths: b.paths.map((p) => String(p).replace(/\\/g, '/')),
-      kind: 'delete',
-    });
-    ctx.sse.publish('trash.changed', {});
-    return ok({ trashIds: ids, affected });
+    // 全部失败：保持原先的失败语义（单条删除也是这条路径）
+    if (ids.length === 0 && firstError !== null) return fail(...firstError);
+    if (ids.length > 0) {
+      ctx.changes.publish({ projectId: b.projectId, relPaths: donePaths, kind: 'delete' });
+      ctx.sse.publish('trash.changed', {});
+    }
+    return ok({ trashIds: ids, affected, results });
   });
 
   // ---- 文件名搜索（FR-4.10） ----
