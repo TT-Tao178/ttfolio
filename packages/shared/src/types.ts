@@ -397,7 +397,7 @@ export interface AgentManifest {
   projects: AgentManifestProject[];
 }
 
-/** 媒体索引条目（FR-13.5，T-099）。w/h/durationMs 预留（前端探测，本版不回写）。 */
+/** 媒体索引条目（FR-13.5，T-099；T-168 补 duration/w/h/hasAudio/animated/poster）。 */
 import type { MediaKind } from './media.js';
 export interface MediaItem {
   path: string;
@@ -407,6 +407,12 @@ export interface MediaItem {
   w: number | null;
   h: number | null;
   durationMs: number | null;
+  /** 是否有音轨（视频/音频；null=未探测或本机缺 ffprobe） */
+  hasAudio: boolean | null;
+  /** 是否动图（gif/webp；null=未探测；非动图格式为 false） */
+  animated: boolean | null;
+  /** 视频/动图首帧封面文件名（数据目录 thumbs/<projectId>/<poster>，经 /thumbs 伺服）；null=无 */
+  poster: string | null;
   /** 派生数据（FR-15.4 / T-145）：aHash 64bit 十六进制；null=尚未回填 */
   phash: string | null;
   /** 主色 12 色桶占比（键 '0'..'11'，值 0..1）；null=尚未回填 */
