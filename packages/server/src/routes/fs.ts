@@ -412,19 +412,72 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
   // ---- 轻量列目录（批量重命名专用）：只要名字与类型，不做 stat，能扛万级 ----
   // 文件树的 /api/fs/tree 会逐条 stat 并截断到 2000 条（给树用够了），
   // 但改名页需要"这个目录到底有多少条"，否则 2 万条降级永远触发不了。
+  // 过滤与排序元数据都在这里处理（FR-17.2 / T-157）：
+  //   showHidden=1 显示点开头的隐藏项；showIgnored=1 显示被忽略规则命中项；
+  //   stat=1 附带 size/mtime 供"按时间/大小排序"用（超过预算的大目录放弃，避免列出即卡）。
+  // names 返回目录里的全部名字（含被过滤掉的），前端拿它做与服务端同源的冲突预检。
   app.get('/api/fs/entries', async (req) => {
-    const q = req.query as { projectId?: string; path?: string };
+    const q = req.query as {
+      projectId?: string;
+      path?: string;
+      showHidden?: string;
+      showIgnored?: string;
+      stat?: string;
+    };
     if (q.projectId === undefined) return fail('BAD_REQUEST', '缺少 projectId');
+    const showHidden = q.showHidden === '1' || q.showHidden === 'true';
+    const showIgnored = q.showIgnored === '1' || q.showIgnored === 'true';
+    const withStat = q.stat === '1' || q.stat === 'true';
     try {
       const guarded = await resolveInProject(ctx.db(), q.projectId, q.path ?? '', { mustExist: true });
       const all = fsx.listEntries(guarded.real);
       const LIMIT = 50000;
-      const nodes = all.slice(0, LIMIT).map((e) => ({
-        name: e.name,
-        kind: e.isDir ? 'dir' : 'file',
-        symlink: e.isSymlink ? true : undefined,
-      }));
-      return ok({ nodes, total: all.length, truncated: all.length > LIMIT });
+      const matcher = buildMatcher(ctx.db(), q.projectId);
+      // 逐条 stat 的预算：万级目录只读名字就够快，排序元数据按需放弃并如实标注
+      const STAT_BUDGET = 3000;
+      const statOmitted = withStat && all.length > STAT_BUDGET;
+      let hiddenCount = 0;
+      let ignoredCount = 0;
+      const nodes: Array<{
+        name: string;
+        kind: 'dir' | 'file';
+        symlink?: true;
+        size?: number;
+        mtime?: string;
+      }> = [];
+      for (const e of all.slice(0, LIMIT)) {
+        if (!showHidden && e.name.startsWith('.')) {
+          hiddenCount += 1;
+          continue;
+        }
+        const rel = guarded.relToRoot === '' ? e.name : `${guarded.relToRoot}/${e.name}`;
+        if (!showIgnored && matcher.isHidden(rel)) {
+          ignoredCount += 1;
+          continue;
+        }
+        const node: (typeof nodes)[number] = {
+          name: e.name,
+          kind: e.isDir ? 'dir' : 'file',
+          symlink: e.isSymlink ? true : undefined,
+        };
+        if (withStat && !statOmitted) {
+          const st = fsx.statSafe(path.join(guarded.real, e.name));
+          if (st !== null) {
+            node.size = st.size;
+            node.mtime = st.mtimeIso;
+          }
+        }
+        nodes.push(node);
+      }
+      return ok({
+        nodes,
+        total: all.length,
+        names: all.slice(0, LIMIT).map((e) => e.name),
+        hiddenCount,
+        ignoredCount,
+        statOmitted,
+        truncated: all.length > LIMIT,
+      });
     } catch (err) {
       return fail(...toApiErrorTuple(err));
     }
