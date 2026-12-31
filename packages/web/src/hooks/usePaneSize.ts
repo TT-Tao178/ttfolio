@@ -18,6 +18,9 @@ export interface UiLayout {
   archListWidth?: number;
   /** Markdown 左侧大纲是否展开（T-171 左侧大纲开关，默认展开） */
   mdOutlineOpen?: boolean;
+  /** 媒体资源树宽度与展开状态（T-164） */
+  mediaTreeWidth?: number;
+  mediaTreeOpen?: boolean;
 }
 
 export interface PaneSize {
@@ -76,7 +79,10 @@ export function usePaneSize(key: keyof UiLayout, def: number): PaneSize {
  * 布尔型界面偏好（与 usePaneSize 同一份 uiLayout JSON、同样合并写入）。
  * 为什么单独抽：PATCH 只回 {saved:true}，写入必须基于「最新缓存」合并，否则会盖掉别的分栏尺寸。
  */
-export function useLayoutFlag(key: 'mdOutlineOpen', def: boolean): [boolean, (next: boolean) => void] {
+export function useLayoutFlag(
+  key: 'mdOutlineOpen' | 'mediaTreeOpen',
+  def: boolean,
+): [boolean, (next: boolean) => void] {
   const { settings, setSetting } = useSettings();
   const queryClient = useQueryClient();
   const layout: UiLayout = useMemo(() => settings.uiLayout ?? {}, [settings.uiLayout]);
