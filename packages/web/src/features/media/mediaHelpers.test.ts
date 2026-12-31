@@ -5,10 +5,15 @@ import {
   MEDIA_SIZE_MAX,
   MEDIA_SIZE_MIN,
   columnsFor,
+  fmtDuration,
   groupByFolder,
+  isAnimatedImage,
+  isShortVideo,
   layoutGeometry,
+  mediaSubLabel,
   missingItems,
   parseMediaView,
+  splitMediaName,
   thumbNameOf,
   type MediaGroup,
 } from './mediaHelpers';
@@ -23,6 +28,9 @@ function item(path: string, kind: 'image' | 'video' | 'audio' = 'image'): MediaI
     w: null,
     h: null,
     durationMs: null,
+    hasAudio: null,
+    animated: null,
+    poster: null,
     phash: null,
     colors: null,
   };
@@ -121,5 +129,56 @@ describe('媒体视图偏好（FR-13.5 v3）', () => {
     expect(one.columns).toBe(1);
     expect(one.cellW).toBe(1000);
     expect(one.cellH).toBe(480); // 1000*0.56=560 → 封顶 480
+  });
+});
+
+describe('T-166 卡片辅助函数（命名拆分 / 时长 / 动图 / 短片）', () => {
+  it('splitMediaName：≥4 段把末段当变体，否则整段为第一行', () => {
+    expect(splitMediaName('01_silver_command_back.png')).toEqual({
+      stem: '01_silver_command',
+      variant: 'back',
+    });
+    expect(splitMediaName('01_silver_command.png')).toEqual({
+      stem: '01_silver_command',
+      variant: null,
+    });
+    expect(splitMediaName('a_b.png')).toEqual({ stem: 'a_b', variant: null });
+    expect(splitMediaName('cover.jpg')).toEqual({ stem: 'cover', variant: null });
+    // 末段过长（像正常名字而非变体）不拆
+    expect(splitMediaName('a_b_c_superlongvariant.png').variant).toBeNull();
+  });
+
+  it('fmtDuration：秒级 m:ss，跨小时 h:mm:ss，空值空串', () => {
+    expect(fmtDuration(3200)).toBe('0:03');
+    expect(fmtDuration(65000)).toBe('1:05');
+    expect(fmtDuration(3_725_000)).toBe('1:02:05');
+    expect(fmtDuration(null)).toBe('');
+    expect(fmtDuration(-1)).toBe('');
+  });
+
+  it('isAnimatedImage：优先服务端探测，未知时 gif/webp 兜底', () => {
+    expect(isAnimatedImage({ ...item('a.gif'), animated: true })).toBe(true);
+    expect(isAnimatedImage({ ...item('a.webp'), animated: false })).toBe(false);
+    expect(isAnimatedImage(item('a.webp'))).toBe(true);
+    expect(isAnimatedImage(item('a.gif'))).toBe(true);
+    expect(isAnimatedImage(item('a.png'))).toBe(false);
+    expect(isAnimatedImage({ ...item('a.mp4', 'video'), animated: true })).toBe(false);
+  });
+
+  it('isShortVideo：时长未知或不大于阈值才算短片，音频/图片恒为 false', () => {
+    const v = { ...item('a.mp4', 'video'), durationMs: 3000 };
+    expect(isShortVideo(v, 10)).toBe(true);
+    expect(isShortVideo({ ...v, durationMs: 10_000 }, 10)).toBe(true);
+    expect(isShortVideo({ ...v, durationMs: 10_001 }, 10)).toBe(false);
+    expect(isShortVideo({ ...v, durationMs: null }, 10)).toBe(false);
+    expect(isShortVideo(item('a.png'), 10)).toBe(false);
+  });
+
+  it('mediaSubLabel：有变体显示变体，否则类型 + 时长', () => {
+    const img = { ...item('dir/01_silver_command_back.png'), durationMs: 3000 };
+    expect(mediaSubLabel(img)).toBe('back');
+    const v = { ...item('dir/clip.mp4', 'video'), durationMs: 3200 };
+    expect(mediaSubLabel(v)).toBe('视频 · 0:03');
+    expect(mediaSubLabel(item('dir/voice.mp3', 'audio'))).toBe('音频');
   });
 });
