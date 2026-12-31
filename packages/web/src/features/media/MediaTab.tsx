@@ -1,54 +1,66 @@
-/** 媒体页签（FR-13.5 / T-099 + T-113 v2 + v3）：分组网格（react-virtual 行虚拟化）+
- * 灯箱（缩放平移/翻页/幻灯片/连播）+ 缩略图队列 v2（先查存在性索引直接出图，
- * 可视区优先生成两级 WebP；Electron 原生解码优先，失败诚实回退图标）。
- * v3 工具条（用户参考图）：F11 全屏、实时尺寸滑条、网格/双列/单列、统一/原比例。
- * 文件树媒体点击经 mediaFocus 信号直达灯箱。
- * FR-15.4 / T-145（2026-11-03）：主色 12 色桶筛选 + 灯箱「找相似」（aHash 汉明距离），
- * 派生数据渲染层从原图解码链渐进回填落库。 */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+/**
+ * 媒体页签（FR-13.5 / T-099 + T-164~T-170）：
+ * - 左侧媒体资源树（只列媒体文件）设目录范围 / 搜索 / 开灯箱定位；多选模式同步勾选；
+ * - 工具条三区化（T-169）：筛选 / 视图；已选条件 chips；颜色 Popover；
+ * - 可见集合唯一口径 visibleMedia = 范围 ∩ 类型 ∩ 主色 ∩ 找相似 ∧ 搜索；
+ * - 虚拟化网格 + MediaCard（双行文件名 / 悬停预览 / 长片规则 / 音频卡片）；
+ * - 灯箱状态机（Lightbox + useMediaPlayer）；
+ * - 多选 + 底部批量条（复制路径 / 移动到… / 删除进回收站 / 导出清单）。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { App, Button, Dropdown, Empty, Segmented, Slider, Spin, Tag, Tooltip } from 'antd';
+import { App, Button, Dropdown, Empty, Spin, Tag } from 'antd';
 import type { MenuProps } from 'antd';
-import {
-  AppstoreOutlined,
-  BlockOutlined,
-  BorderOutlined,
-  FileImageOutlined,
-  FullscreenExitOutlined,
-  FullscreenOutlined,
-  SoundOutlined,
-  VideoCameraOutlined,
-} from '@ant-design/icons';
-import { api, rawUrl, thumbUrl } from '@/lib/api';
-import { fmtBytes } from '@/lib/format';
+import { api, rawUrl } from '@/lib/api';
 import { useAppStore } from '@/app/store';
+import { useSettings } from '@/app/settings';
 import type { MediaItem, ProjectDetail } from '@ttfolio/shared';
 import {
   DEFAULT_MEDIA_VIEW,
-  KIND_LABEL,
-  MEDIA_SIZE_MAX,
-  MEDIA_SIZE_MIN,
   MEDIA_VIEW_KEY,
   groupByFolder,
   layoutGeometry,
   parseMediaView,
-  type MediaLayout,
   type MediaViewPrefs,
 } from './mediaHelpers';
+import {
+  buildFilterChips,
+  buildMediaTree,
+  computeVisibleMedia,
+  describeColor,
+  filterMediaTree,
+  listTreeFiles,
+  scopeExists,
+  type MediaKindFilter,
+  type SimilarFilter,
+} from './mediaTreeModel';
 import { useThumbQueue } from './useThumbQueue';
 import { Lightbox } from './Lightbox';
-import { AutoScrollControl } from './AutoScrollControl';
+import { MediaCard, stopAllCardPreviews, usePrefersReducedMotion } from './MediaCard';
+import { MediaToolbar } from './MediaToolbar';
+import { MediaTree } from './MediaTree';
+import { PaneSplit } from '@/components/PaneSplit';
+import { MoveCopyModal } from '@/features/files/MoveCopyModal';
 import { COLOR_BUCKETS, COLOR_FILTER_THRESHOLD, computeDerivative, hammingDistance } from './mediaDerivative';
 import { useContentTicket } from '@/lib/contentTicket';
-
-type KindFilter = 'all' | 'image' | 'video' | 'audio';
 
 interface Row {
   type: 'header' | 'cells';
   dir: string;
+  count?: number;
   items?: MediaItem[];
 }
+
+/** 切页签保留范围/搜索/类型/主色；换项目（MediaTab remount，projectId 不同）重置。 */
+interface MediaSessionState {
+  projectId: string;
+  scope: string | null;
+  search: string;
+  kind: MediaKindFilter;
+  color: string | null;
+}
+let mediaSession: MediaSessionState | null = null;
 
 function readViewPrefs(): MediaViewPrefs {
   try {
@@ -58,17 +70,46 @@ function readViewPrefs(): MediaViewPrefs {
   }
 }
 
+function csvCell(v: string | number | boolean | null): string {
+  const s = v === null ? '' : String(v);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
 export function MediaTab({ projectId }: { projectId: string }): React.JSX.Element {
-  // T-148：内容端口票据（图片/缩略图/架构图 URL 都靠它带上 ctoken）
+  // T-148：内容端口票据（图片/缩略图/封面 URL 都靠它带上 ctoken）
   useContentTicket(projectId);
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const { message, modal } = App.useApp();
+  const queryClient = useQueryClient();
+  const { settings } = useSettings();
+  const shortMaxSec = Number.isFinite(settings.mediaShortMaxSec) ? settings.mediaShortMaxSec : 10;
+  const reducedMotion = usePrefersReducedMotion();
+
+  const session = mediaSession !== null && mediaSession.projectId === projectId ? mediaSession : null;
+  const [kindFilter, setKindFilter] = useState<MediaKindFilter>(session?.kind ?? 'all');
   const [view, setView] = useState<MediaViewPrefs>(readViewPrefs);
   const [isFull, setIsFull] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [lightboxExtra, setLightboxExtra] = useState<MediaItem | null>(null);
+  const [colorFilter, setColorFilter] = useState<string | null>(session?.color ?? null);
+  const [similar, setSimilar] = useState<SimilarFilter | null>(null);
+  const [findingSimilar, setFindingSimilar] = useState(false);
+  const [scope, setScope] = useState<string | null>(session?.scope ?? null);
+  const [search, setSearch] = useState(session?.search ?? '');
+  const [treeOpen, setTreeOpen] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1100,
+  );
+  const [multiMode, setMultiMode] = useState(false);
+  const [selectedList, setSelectedList] = useState<string[]>([]);
+  const anchorRef = useRef<string | null>(null);
+  const [mcTarget, setMcTarget] = useState<{ items: string[]; mode: 'move' } | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
 
-  // 视图偏好持久化（本地界面偏好，同自动滚动速度口径；不入索引库）
+  useEffect(() => {
+    mediaSession = { projectId, scope, search, kind: kindFilter, color: colorFilter };
+  }, [projectId, scope, search, kindFilter, colorFilter]);
+
   useEffect(() => {
     try {
       localStorage.setItem(MEDIA_VIEW_KEY, JSON.stringify(view));
@@ -77,7 +118,16 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     }
   }, [view]);
 
-  // F11 全屏（参考图工具条）：文档级全屏，Electron/浏览器一致
+  // 窄于 1100px 默认收起左树（用户仍可用工具条最左按钮手动展开）
+  useEffect(() => {
+    const onResize = (): void => {
+      if (window.innerWidth < 1100) setTreeOpen(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // F11 全屏（与文档级一致）
   const toggleFull = (): void => {
     if (document.fullscreenElement !== null) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen().catch(() => {});
@@ -102,29 +152,21 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     queryKey: ['media', projectId],
     queryFn: () => api.get<MediaItem[]>(`/api/projects/${projectId}/media`),
   });
-  // 项目根路径供 Electron 原生解码（与 ProjectPage 共用 ['project'] 缓存）
   const { data: detail } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => api.get<ProjectDetail>(`/api/projects/${projectId}`),
   });
-  const items = useMemo(() => {
-    const all = mediaQuery.data ?? [];
-    return kindFilter === 'all' ? all : all.filter((m) => m.kind === kindFilter);
-  }, [mediaQuery.data, kindFilter]);
+  const allItems = useMemo(() => mediaQuery.data ?? [], [mediaQuery.data]);
 
-  // ---- FR-15.4 / T-145：派生数据渐进回填 + 主色筛选 + 找相似 ----
-  const { message } = App.useApp();
-  /** 本会话算出的派生数据（叠加在清单上；服务端已落库，刷新后从清单带出） */
+  // ---- FR-15.4 / T-145：派生数据渐进回填（全量清单上算） ----
   const [derivatives, setDerivatives] = useState<Map<string, MediaItem>>(new Map());
-  const mergedItems = useMemo(() => items.map((m) => derivatives.get(m.path) ?? m), [items, derivatives]);
+  const mergedAll = useMemo(() => allItems.map((m) => derivatives.get(m.path) ?? m), [allItems, derivatives]);
   const inflightRef = useRef<Set<string>>(new Set());
   const failedRef = useRef<Set<string>>(new Set());
   const dirPath = detail?.dirPath ?? '';
-  // 渐进回填：清单加载后对无 phash 的图/视频并发 2 起算（音频无画面跳过）；
-  // 失败 5 分钟内不再试（与缩略图队列同口径）；算完即 POST 落库 + 叠加本地
   useEffect(() => {
     if (!mediaQuery.isSuccess) return;
-    const targets = mergedItems
+    const targets = mergedAll
       .filter(
         (m) =>
           m.phash === null &&
@@ -153,51 +195,194 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
         })
         .finally(() => {
           inflightRef.current.delete(item.path);
-          // 触发回填 effect 再评估下一批（state 变化已驱动；失败项走 failedRef 静默）
           setDerivatives((prev) => new Map(prev));
         });
     }
-  }, [mergedItems, mediaQuery.isSuccess, projectId, dirPath]);
+  }, [mergedAll, mediaQuery.isSuccess, projectId, dirPath]);
 
-  // 主色筛选（与类型筛选叠加）：该桶占比 ≥25% 视为主色命中；未回填条目不命中
-  const [colorFilter, setColorFilter] = useState<string | null>(null);
-  // 找相似模式：基准路径 → 全库汉明距离（≤10 视为相似），网格按距离排序呈现
-  const [similar, setSimilar] = useState<{
-    base: string;
-    baseName: string;
-    dist: Map<string, number>;
-  } | null>(null);
-  const [findingSimilar, setFindingSimilar] = useState(false);
+  // ---- 可见集合唯一口径（T-165） ----
+  const visibleMedia = useMemo(
+    () =>
+      computeVisibleMedia({
+        items: mergedAll,
+        scope,
+        kind: kindFilter,
+        color: colorFilter,
+        similar,
+        search,
+      }),
+    [mergedAll, scope, kindFilter, colorFilter, similar, search],
+  );
+  const visibleKey = useMemo(() => visibleMedia.map((m) => m.path).join('|'), [visibleMedia]);
 
-  const shownItems = useMemo(() => {
-    let arr = mergedItems;
-    if (colorFilter !== null) {
-      arr = arr.filter((m) => (m.colors?.[colorFilter] ?? 0) >= COLOR_FILTER_THRESHOLD);
+  // 颜色命中数（颜色 Popover 显示用）
+  const colorCounts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const b of COLOR_BUCKETS) out[b.id] = 0;
+    for (const m of mergedAll) {
+      if (m.colors === null) continue;
+      for (const b of COLOR_BUCKETS) {
+        if ((m.colors[b.id] ?? 0) >= COLOR_FILTER_THRESHOLD) {
+          out[b.id] = (out[b.id] ?? 0) + 1;
+        }
+      }
     }
-    if (similar !== null) {
-      arr = arr
-        .filter((m) => similar.dist.has(m.path))
-        .sort((x, y) => (similar.dist.get(x.path) ?? 99) - (similar.dist.get(y.path) ?? 99));
-    }
-    return arr;
-  }, [mergedItems, colorFilter, similar]);
+    return out;
+  }, [mergedAll]);
 
-  /** 相对路径 → 绝对路径（「复制完整路径」与「在资源管理器中显示」共用） */
+  // 目录范围失效回退（重新分析后目录消失 → 回根并 toast 一次）
+  const treeRoot = useMemo(() => buildMediaTree(allItems), [allItems]);
+  useEffect(() => {
+    if (scope !== null && mediaQuery.isSuccess && !scopeExists(treeRoot, scope)) {
+      setScope(null);
+      setSelectedList([]);
+      anchorRef.current = null;
+      void message.info('目录已不存在');
+    }
+  }, [scope, treeRoot, mediaQuery.isSuccess, message]);
+
+  // 树搜索命中节点（用于范围选的 Shift 顺序）
+  const treeFileOrder = useMemo(() => listTreeFiles(filterMediaTree(treeRoot, search)), [treeRoot, search]);
+
+  // 选中集合
+  const selectedSet = useMemo(() => new Set(selectedList), [selectedList]);
+  const clearSelection = useCallback((): void => {
+    setSelectedList([]);
+    anchorRef.current = null;
+  }, []);
+
+  // 可见集合变化时裁剪已选（不操作被筛掉的隐藏项）
+  useEffect(() => {
+    setSelectedList((prev) => {
+      if (prev.length === 0) return prev;
+      const vis = new Set(visibleMedia.map((m) => m.path));
+      const next = prev.filter((p) => vis.has(p));
+      return next.length === prev.length ? prev : next;
+    });
+    // 只在可见集合变化时裁剪
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleKey]);
+
+  const toggleSelect = useCallback(
+    (path: string, mods: { ctrl: boolean; shift: boolean }, order: string[]): void => {
+      if (
+        mods.shift &&
+        anchorRef.current !== null &&
+        order.includes(anchorRef.current) &&
+        order.includes(path)
+      ) {
+        const a = order.indexOf(anchorRef.current);
+        const b = order.indexOf(path);
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        setSelectedList(order.slice(lo, hi + 1));
+        return;
+      }
+      setSelectedList((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]));
+      anchorRef.current = path;
+    },
+    [],
+  );
+
+  const gridOrder = useMemo(() => visibleMedia.map((m) => m.path), [visibleMedia]);
+
+  // ---- 打开灯箱：不在当前可见集合里的树点开文件临时并入起点 ----
+  const openLightboxItem = useCallback(
+    (item: MediaItem): void => {
+      stopAllCardPreviews();
+      const idx = visibleMedia.findIndex((m) => m.path === item.path);
+      if (idx >= 0) {
+        setLightboxExtra(null);
+        setLightboxIndex(idx);
+      } else {
+        setLightboxExtra(item);
+        setLightboxIndex(0);
+      }
+    },
+    [visibleMedia],
+  );
+  const lightboxItems = useMemo(
+    () =>
+      lightboxExtra === null
+        ? visibleMedia
+        : [lightboxExtra, ...visibleMedia.filter((m) => m.path !== lightboxExtra.path)],
+    [lightboxExtra, visibleMedia],
+  );
+
+  const closeLightbox = (): void => {
+    setLightboxIndex(null);
+    setLightboxExtra(null);
+  };
+
+  // 文件树联动：mediaFocus 信号 → 打开对应条目灯箱（同一 nonce 只处理一次）
+  const mediaFocus = useAppStore((s) => s.mediaFocus);
+  const handledFocusRef = useRef<number>(-1);
+  useEffect(() => {
+    if (mediaFocus === null || mediaFocus.projectId !== projectId) return;
+    if (handledFocusRef.current === mediaFocus.nonce) return;
+    const it = mergedAll.find((m) => m.path === mediaFocus.path);
+    if (it === undefined) return;
+    handledFocusRef.current = mediaFocus.nonce;
+    openLightboxItem(it);
+  }, [mediaFocus, projectId, mergedAll, openLightboxItem]);
+
+  // ---- 筛选 / 范围 变更（统一停预览、清选中口径） ----
+  const changeScope = useCallback(
+    (next: string | null): void => {
+      stopAllCardPreviews();
+      setScope(next);
+      clearSelection();
+    },
+    [clearSelection],
+  );
+  const changeKind = (next: MediaKindFilter): void => {
+    stopAllCardPreviews();
+    setKindFilter(next);
+  };
+  const changeColor = (next: string | null): void => {
+    stopAllCardPreviews();
+    setColorFilter(next);
+  };
+  const changeSimilar = (next: SimilarFilter | null): void => {
+    stopAllCardPreviews();
+    setSimilar(next);
+  };
+  const clearAllFilters = (): void => {
+    stopAllCardPreviews();
+    setScope(null);
+    setKindFilter('all');
+    setColorFilter(null);
+    setSimilar(null);
+    setSearch('');
+    clearSelection();
+  };
+  const changeMultiMode = (next: boolean): void => {
+    stopAllCardPreviews();
+    setMultiMode(next);
+    if (!next) clearSelection();
+  };
+
+  // ---- 最近操作后的媒体索引刷新（删除 / 移动后文件已变，媒体清单需重分析） ----
+  const reindexAfterMutation = useCallback((): void => {
+    void api.post(`/api/projects/${projectId}/analyze`).catch(() => {});
+    window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['media', projectId] }), 900);
+    window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['media', projectId] }), 2200);
+  }, [projectId, queryClient]);
+
+  // ---- 路径与剪贴板辅助（右键菜单 + 批量条共用） ----
   const absOf = (rel: string): string => {
     const root = detail?.dirPath ?? '';
     const sep = root.includes('\\') ? '\\' : '/';
     return `${root}${root.endsWith(sep) ? '' : sep}${rel.replace(/\//g, sep)}`;
   };
 
-  /** 复制图片本身到剪贴板（可直接粘到微信/文档）；不支持时把路径复制走，别让用户空手 */
   const copyImage = async (it: MediaItem): Promise<void> => {
     const abs = absOf(it.path);
-    // 桌面版优先走主进程：Web Clipboard 对图片支持不稳（常见 NotAllowedError）
     const native = (window as { ttfolioNative?: { copyImageFile?: (p: string) => Promise<boolean> } })
       .ttfolioNative;
     if (native?.copyImageFile !== undefined) {
-      const ok = await native.copyImageFile(abs);
-      if (ok) {
+      const oke = await native.copyImageFile(abs);
+      if (oke) {
         void message.success('图片已复制到剪贴板');
         return;
       }
@@ -205,7 +390,6 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
       await navigator.clipboard.writeText(abs);
       return;
     }
-    // 浏览器模式：Web Clipboard 直接写图片，失败再退回路径
     try {
       const resp = await fetch(rawUrl(projectId, it.path));
       if (!resp.ok) throw new Error(String(resp.status));
@@ -219,12 +403,51 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     }
   };
 
-  const copyText = async (text: string, ok: string): Promise<void> => {
+  const copyText = async (text: string, okMsg: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text);
-      void message.success(ok);
+      void message.success(okMsg);
     } catch {
       void message.error('复制失败：剪贴板不可用');
+    }
+  };
+
+  /** 灯箱 / 工具栏「找相似」：基准缺 phash 先补算，再全库比对汉明距离。 */
+  const findSimilar = async (base: MediaItem): Promise<void> => {
+    setFindingSimilar(true);
+    try {
+      let basePhash = base.phash;
+      if (basePhash === null) {
+        const d = await computeDerivative(base, projectId, dirPath);
+        if (d === null) throw new Error('decode failed');
+        basePhash = d.phash;
+        await api.post(`/api/projects/${projectId}/media/derivative`, {
+          path: base.path,
+          phash: d.phash,
+          colors: d.colors,
+        });
+        setDerivatives((prev) => new Map(prev).set(base.path, { ...base, phash: d.phash, colors: d.colors }));
+      }
+      const dist = new Map<string, number>();
+      for (const m of mergedAll) {
+        if (m.path === base.path || m.phash === null) continue;
+        const d0 = hammingDistance(basePhash, m.phash);
+        if (d0 <= 10) dist.set(m.path, d0);
+      }
+      if (dist.size === 0) {
+        void message.info('未找到相似图（汉明距离 ≤10）——派生数据随浏览渐进回填，稍后再试');
+        return;
+      }
+      stopAllCardPreviews();
+      setColorFilter(null);
+      setLightboxIndex(null);
+      setLightboxExtra(null);
+      const baseName = base.path.slice(base.path.lastIndexOf('/') + 1);
+      setSimilar({ base: base.path, baseName, dist });
+    } catch {
+      void message.error('相似检索失败（解码失败）');
+    } finally {
+      setFindingSimilar(false);
     }
   };
 
@@ -235,7 +458,6 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
       items: [
         { key: 'preview', label: it.kind === 'audio' ? '播放' : isImage ? '预览' : '打开' },
         { type: 'divider' },
-        // Windows 用 explorer /select, → 直接在资源管理器里选中这个文件
         { key: 'reveal', label: '在资源管理器中显示' },
         { type: 'divider' },
         { key: 'copy-image', label: '复制图片', disabled: !isImage },
@@ -248,11 +470,9 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
       onClick: ({ key, domEvent }) => {
         domEvent.stopPropagation();
         switch (key) {
-          case 'preview': {
-            const idx = items.indexOf(it);
-            setLightboxIndex(idx >= 0 ? idx : 0);
+          case 'preview':
+            openLightboxItem(it);
             break;
-          }
           case 'reveal':
             void api
               .post('/api/open', { target: 'explorer', projectId, path: it.path })
@@ -278,53 +498,88 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     };
   };
 
-  /** 灯箱「找相似」：基准缺 phash 先补算（走同一回填链），再全库比对距离。 */
-  const findSimilar = async (base: MediaItem): Promise<void> => {
-    setFindingSimilar(true);
-    try {
-      let basePhash = base.phash;
-      if (basePhash === null) {
-        const d = await computeDerivative(base, projectId, dirPath);
-        if (d === null) throw new Error('decode failed');
-        basePhash = d.phash;
-        await api.post(`/api/projects/${projectId}/media/derivative`, {
-          path: base.path,
-          phash: d.phash,
-          colors: d.colors,
-        });
-        setDerivatives((prev) => new Map(prev).set(base.path, { ...base, phash: d.phash, colors: d.colors }));
-      }
-      const dist = new Map<string, number>();
-      for (const m of mergedItems) {
-        if (m.path === base.path || m.phash === null) continue;
-        const d0 = hammingDistance(basePhash, m.phash);
-        if (d0 <= 10) dist.set(m.path, d0);
-      }
-      if (dist.size === 0) {
-        void message.info('未找到相似图（汉明距离 ≤10）——派生数据随浏览渐进回填，稍后再试');
-        return;
-      }
-      setColorFilter(null);
-      const baseName = base.path.slice(base.path.lastIndexOf('/') + 1);
-      setSimilar({ base: base.path, baseName, dist });
-    } catch {
-      void message.error('相似检索失败（解码失败）');
-    } finally {
-      setFindingSimilar(false);
-    }
+  // ---- 多选批量操作（T-170） ----
+  const copySelectedPaths = (): void => {
+    void copyText(selectedList.map(absOf).join('\n'), `已复制 ${selectedList.length} 条路径`);
   };
 
-  // 布局几何：滑条/布局/容器宽度变化即时重排（拖动滑条实时生效）
+  const deleteSelected = (): void => {
+    const paths = [...selectedList];
+    if (paths.length === 0) return;
+    modal.confirm({
+      title: `删除这 ${paths.length} 项？`,
+      content: '将移入回收站，可在回收站恢复。',
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          const r = await api.post<{
+            trashIds: string[];
+            affected: { files: number; bytes: number };
+            results?: Array<{ path: string; ok: boolean; error?: string }>;
+          }>('/api/fs/delete', { projectId, paths, confirm: true });
+          const results = r.results ?? paths.map((p) => ({ path: p, ok: true, error: undefined }));
+          const failed = results.filter((x) => !x.ok);
+          const okCount = results.length - failed.length;
+          setSelectedList(failed.map((x) => x.path));
+          if (failed.length === 0) anchorRef.current = null;
+          if (failed.length === 0) {
+            void message.success(`已移入回收站：${okCount} 项`);
+          } else {
+            void message.warning(
+              `删除完成：成功 ${okCount} 项，失败 ${failed.length} 项（${failed[0]?.error ?? '未知原因'}）`,
+            );
+          }
+          reindexAfterMutation();
+        } catch (e) {
+          void message.error(`删除失败：${e instanceof Error ? e.message : String(e)}`);
+        }
+      },
+    });
+  };
+
+  const exportSelectedList = (): void => {
+    const paths = selectedList;
+    if (paths.length === 0) return;
+    const byPath = new Map(mergedAll.map((m) => [m.path, m]));
+    const rows = paths.map((p) => byPath.get(p)).filter((m): m is MediaItem => m !== undefined);
+    const header = ['路径', '类型', '大小(字节)', '时长(ms)', '宽', '高', '有音轨', '动图'].join(',');
+    const lines = rows.map((m) =>
+      [
+        csvCell(m.path),
+        csvCell(m.kind),
+        csvCell(m.bytes),
+        csvCell(m.durationMs),
+        csvCell(m.w),
+        csvCell(m.h),
+        csvCell(m.hasAudio === null ? '' : m.hasAudio ? '是' : '否'),
+        csvCell(m.animated === null ? '' : m.animated ? '是' : '否'),
+      ].join(','),
+    );
+    const csv = `\uFEFF${header}\r\n${lines.join('\r\n')}\r\n`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `media-list-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    void message.success(`已导出 ${rows.length} 项媒体清单`);
+  };
+
+  // ---- 网格虚拟化 ----
   const geo = useMemo(
     () => layoutGeometry(view.layout, containerWidth, view.size),
     [view.layout, view.size, containerWidth],
   );
-
-  const groups = useMemo(() => groupByFolder(shownItems), [shownItems]);
+  const groups = useMemo(() => groupByFolder(visibleMedia), [visibleMedia]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     for (const g of groups) {
-      out.push({ type: 'header', dir: g.dir });
+      out.push({ type: 'header', dir: g.dir, count: g.items.length });
       for (let i = 0; i < g.items.length; i += geo.columns) {
         out.push({ type: 'cells', dir: g.dir, items: g.items.slice(i, i + geo.columns) });
       }
@@ -332,19 +587,19 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     return out;
   }, [groups, geo.columns]);
 
-  // 容器宽度（列数与虚拟化行高依赖它）
   useEffect(() => {
-    const el = containerRef.current;
+    const el = scrollEl;
     if (el === null) return undefined;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width ?? 0;
       setContainerWidth(w);
     });
     ro.observe(el);
+    setContainerWidth(el.clientWidth);
     return () => ro.disconnect();
-  }, []);
+  }, [scrollEl]);
 
-  const rowHeight = geo.cellH + 34;
+  const rowHeight = geo.cellH + 46;
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => containerRef.current,
@@ -352,7 +607,6 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     overscan: 6,
   });
 
-  // 可视区（含 overscan）优先入队：虚拟化只渲染这些行，滚动即增量补齐
   const virtualRows = virtualizer.getVirtualItems();
   const visiblePaths = useMemo(() => {
     const set = new Set<string>();
@@ -365,369 +619,316 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [virtualRows.map((v) => v.index).join(','), rows]);
 
-  const thumbs = useThumbQueue(projectId, detail?.dirPath ?? '', items, mediaQuery.isSuccess, visiblePaths);
+  const thumbs = useThumbQueue(projectId, dirPath, allItems, mediaQuery.isSuccess, visiblePaths);
 
-  // 文件树联动：mediaFocus 信号 → 打开对应条目灯箱
-  const mediaFocus = useAppStore((s) => s.mediaFocus);
-  useEffect(() => {
-    if (mediaFocus === null || mediaFocus.projectId !== projectId) return;
-    const idx = shownItems.findIndex((m) => m.path === mediaFocus.path);
-    if (idx >= 0) setLightboxIndex(idx);
-    // eslint 树依赖只按 nonce 触发
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaFocus?.nonce, projectId, shownItems]);
-
-  const cellIcon = (kind: MediaItem['kind'], size: number): React.JSX.Element => {
-    const style = { fontSize: Math.max(20, Math.round(size / 4)), opacity: 0.45 };
-    if (kind === 'video') return <VideoCameraOutlined style={style} />;
-    if (kind === 'audio') return <SoundOutlined style={style} />;
-    return <FileImageOutlined style={style} />;
+  // ---- 已选条件 chips ----
+  const chips = buildFilterChips({
+    scope,
+    kind: kindFilter,
+    color: colorFilter,
+    colorName: colorFilter === null ? '' : describeColor(colorFilter, COLOR_BUCKETS),
+    similar,
+    search,
+  });
+  const clearChip = (key: string): void => {
+    if (key === 'scope') changeScope(null);
+    else if (key === 'kind') changeKind('all');
+    else if (key === 'color') changeColor(null);
+    else if (key === 'similar') changeSimilar(null);
+    else setSearch('');
   };
 
-  const layoutOptions: Array<{ value: MediaLayout; label: React.ReactNode }> = [
-    {
-      value: 'grid',
-      label: (
-        <Tooltip title="网格">
-          <AppstoreOutlined />
-        </Tooltip>
-      ),
-    },
-    {
-      value: 'two',
-      label: (
-        <Tooltip title="双列">
-          <BlockOutlined />
-        </Tooltip>
-      ),
-    },
-    {
-      value: 'one',
-      label: (
-        <Tooltip title="单列">
-          <BorderOutlined />
-        </Tooltip>
-      ),
-    },
-  ];
+  const singleSelected =
+    selectedList.length === 1 ? (mergedAll.find((m) => m.path === selectedList[0]) ?? null) : null;
+  const canFindSimilar = singleSelected !== null && singleSelected.kind !== 'audio';
 
-  return (
+  const showTree = allItems.length > 0;
+
+  const grid = (
     <div
-      style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}
-      data-testid="media-tab"
+      ref={(el) => {
+        containerRef.current = el;
+        setScrollEl(el);
+      }}
+      style={{ height: '100%', minHeight: 0, overflow: 'auto', paddingRight: 4 }}
+      data-testid="media-grid"
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          paddingBottom: 8,
-          flexWrap: 'wrap',
-          rowGap: 6,
-        }}
-      >
-        <Segmented
-          size="small"
-          value={kindFilter}
-          onChange={(v) => setKindFilter(v as KindFilter)}
-          options={[
-            { label: '全部', value: 'all' },
-            { label: '图片', value: 'image' },
-            { label: '视频', value: 'video' },
-            { label: '音频', value: 'audio' },
-          ]}
-        />
-        {/* FR-15.4 主色筛选：12 色桶色板（点击切换/再点清除），与类型筛选叠加 */}
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-          {COLOR_BUCKETS.map((b) => (
-            <Tooltip key={b.id} title={`主色 · ${b.name}`}>
-              <button
-                type="button"
-                onClick={() => setColorFilter((cur) => (cur === b.id ? null : b.id))}
-                style={{
-                  width: 14,
-                  height: 14,
-                  borderRadius: '50%',
-                  border: colorFilter === b.id ? '2px solid var(--tt-primary)' : '1px solid var(--tt-border)',
-                  background: b.css,
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
-                data-testid={`media-color-${b.id}`}
-              />
-            </Tooltip>
-          ))}
-        </span>
-        {similar !== null && (
-          <Tag
-            closable
-            onClose={() => setSimilar(null)}
-            color="processing"
-            data-testid="media-similar-banner"
+      {mediaQuery.isLoading ? (
+        <div style={{ padding: 32, textAlign: 'center' }}>
+          <Spin />
+        </div>
+      ) : allItems.length === 0 ? (
+        <div style={{ padding: 32 }} data-testid="media-empty-project">
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="未发现媒体文件（图/音/视频）——刚放入的文件点「重新分析」后出现"
           >
-            找相似：与 {similar.baseName}（{similar.dist.size} 张）
-          </Tag>
-        )}
-        <Button
-          size="small"
-          type="dashed"
-          icon={isFull ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-          onClick={toggleFull}
-          data-testid="media-fullscreen"
-        >
-          {isFull ? '退出全屏' : 'F11 全屏'}
-        </Button>
-        {/* 实时尺寸滑条（参考图）：拖动即改网格单元尺寸，不做防抖 */}
-        <Tooltip title={view.layout === 'grid' ? '缩略图大小' : '缩略图大小（网格布局生效）'}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <AppstoreOutlined style={{ opacity: 0.65 }} />
-            <Slider
-              min={MEDIA_SIZE_MIN}
-              max={MEDIA_SIZE_MAX}
-              step={4}
-              value={view.size}
-              disabled={view.layout !== 'grid'}
-              onChange={(v) => setView((prev) => ({ ...prev, size: v }))}
-              tooltip={{ formatter: (v) => `${v ?? ''}px` }}
-              style={{ width: 132, margin: '0 4px' }}
-              data-testid="media-size-slider"
-            />
-          </span>
-        </Tooltip>
-        <Segmented
-          size="small"
-          value={view.layout}
-          onChange={(v) => setView((prev) => ({ ...prev, layout: v as MediaLayout }))}
-          options={layoutOptions.map((o) => ({ value: o.value, label: o.label }))}
-          data-testid="media-layout"
-        />
-        <Segmented
-          size="small"
-          value={view.fit}
-          onChange={(v) => setView((prev) => ({ ...prev, fit: v as MediaViewPrefs['fit'] }))}
-          options={[
-            { label: '统一', value: 'cover' },
-            { label: '原比例', value: 'contain' },
-          ]}
-          data-testid="media-fit"
-        />
-        <AutoScrollControl targetRef={containerRef} />
-        <span style={{ fontSize: 12, opacity: 0.6 }}>
-          {shownItems.length} 个媒体文件
-          {mediaQuery.data !== undefined && mediaQuery.data.length > shownItems.length
-            ? `（共 ${mediaQuery.data.length}）`
-            : ''}
-        </span>
-        <span style={{ flex: 1 }} />
-        <Button
-          size="small"
-          onClick={() => {
-            void api.post(`/api/projects/${projectId}/analyze`);
-          }}
-        >
-          重新分析
-        </Button>
-      </div>
-      <div ref={containerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', paddingRight: 4 }}>
-        {mediaQuery.isLoading ? (
-          <div style={{ padding: 32, textAlign: 'center' }}>
-            <Spin />
-          </div>
-        ) : items.length === 0 ? (
-          <div style={{ padding: 32 }}>
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="未发现媒体文件（图/音/视频）——刚放入的文件点「重新分析」后出现"
-            />
-          </div>
-        ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-            {virtualizer.getVirtualItems().map((vi) => {
-              const row = rows[vi.index];
-              if (row === undefined) return null;
-              if (row.type === 'header') {
-                return (
-                  <div
-                    key={vi.key}
-                    ref={virtualizer.measureElement}
-                    data-index={vi.index}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${vi.start}px)`,
-                      fontSize: 12,
-                      opacity: 0.65,
-                      padding: '8px 2px 4px',
-                    }}
-                  >
-                    {row.dir === '' ? '（根目录）' : row.dir}
-                  </div>
-                );
-              }
-              const fill = view.layout !== 'grid';
+            <Button
+              size="small"
+              onClick={() => {
+                void api
+                  .post(`/api/projects/${projectId}/analyze`)
+                  .then(() => {
+                    void message.info('已开始重新分析');
+                    window.setTimeout(
+                      () => void queryClient.invalidateQueries({ queryKey: ['media', projectId] }),
+                      1500,
+                    );
+                  })
+                  .catch(() => void message.error('重新分析失败'));
+              }}
+            >
+              重新分析
+            </Button>
+          </Empty>
+        </div>
+      ) : visibleMedia.length === 0 ? (
+        <div style={{ padding: 32 }} data-testid="media-empty-filter">
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有符合当前筛选的媒体">
+            <Button size="small" onClick={clearAllFilters} data-testid="media-clear-filters">
+              清除筛选
+            </Button>
+          </Empty>
+        </div>
+      ) : (
+        <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+          {virtualizer.getVirtualItems().map((vi) => {
+            const row = rows[vi.index];
+            if (row === undefined) return null;
+            if (row.type === 'header') {
               return (
                 <div
                   key={vi.key}
                   ref={virtualizer.measureElement}
                   data-index={vi.index}
+                  className="tt-media-group-head"
                   style={{
                     position: 'absolute',
                     top: 0,
                     left: 0,
                     width: '100%',
                     transform: `translateY(${vi.start}px)`,
-                    display: 'grid',
-                    gridTemplateColumns: fill
-                      ? `repeat(${geo.columns}, minmax(0, 1fr))`
-                      : `repeat(${geo.columns}, ${geo.cellW}px)`,
-                    gap: 8,
+                    padding: '8px 2px 4px',
                   }}
                 >
-                  {(row.items ?? []).map((it) => {
-                    const st = thumbs.states.get(it.path);
-                    const flatIndex = items.indexOf(it);
-                    return (
-                      <Dropdown
-                        key={it.path}
-                        trigger={['contextMenu']}
-                        menu={mediaMenu(it)}
-                        overlayStyle={{ fontSize: 12 }}
-                      >
-                        <button
-                          type="button"
-                          onKeyDown={(e) => {
-                            // 键盘可达（键盘用户没有右键）：Shift+F10 与菜单键都当"在此处右键"
-                            if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-                              e.preventDefault();
-                              const r = e.currentTarget.getBoundingClientRect();
-                              e.currentTarget.dispatchEvent(
-                                new MouseEvent('contextmenu', {
-                                  bubbles: true,
-                                  clientX: r.left + 24,
-                                  clientY: r.top + 24,
-                                }),
-                              );
-                            }
-                          }}
-                          onClick={() => setLightboxIndex(flatIndex >= 0 ? flatIndex : 0)}
-                          style={{
-                            cursor: 'pointer',
-                            border: `1px solid var(--tt-border)`,
-                            borderRadius: 8,
-                            padding: 0,
-                            background: 'transparent',
-                            textAlign: 'left',
-                            overflow: 'hidden',
-                            minWidth: 0,
-                            position: 'relative',
-                          }}
-                          title={`${it.path}（${KIND_LABEL[it.kind]} · ${fmtBytes(it.bytes)}）`}
-                        >
-                          <div
-                            style={{
-                              width: '100%',
-                              height: geo.cellH,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'rgba(128,128,128,.08)',
-                            }}
-                          >
-                            {/* 图片格：缩略图就绪用缩略图；**只有明确失败**才回退原图。
-                              不能对 "还没生成"（idle/loading）也回退——大目录（上千张）
-                              会瞬间变成拉上千张原图，比占位图更糟。 */}
-                            {st?.g !== undefined || st?.status === 'failed' ? (
-                              <img
-                                src={
-                                  st?.g !== undefined
-                                    ? thumbUrl(projectId, st.g, it.mtime)
-                                    : rawUrl(projectId, it.path)
-                                }
-                                alt={it.path}
-                                loading="lazy"
-                                decoding="async"
-                                onError={(e) => {
-                                  const el = e.currentTarget;
-                                  const raw = rawUrl(projectId, it.path);
-                                  if (el.getAttribute('data-fallback') !== '1' && el.src !== raw) {
-                                    el.setAttribute('data-fallback', '1');
-                                    el.src = raw;
-                                  }
-                                }}
-                                style={{
-                                  width: '100%',
-                                  height: '100%',
-                                  objectFit: view.fit === 'cover' ? 'cover' : 'contain',
-                                }}
-                              />
-                            ) : // 缩略图还没生成：视频/音频本来就是图标，图片显示加载态
-                            it.kind === 'image' ? (
-                              <Spin size="small" />
-                            ) : (
-                              cellIcon(it.kind, geo.cellH)
-                            )}
-                          </div>
-                          {/* 相似筛选时把距离写在卡上：只靠顶栏横幅，看不出"这张差多少" */}
-                          {similar !== null && similar.dist.get(it.path) !== undefined && (
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: 6,
-                                right: 6,
-                                zIndex: 1,
-                                padding: '0 6px',
-                                borderRadius: 10,
-                                fontSize: 11,
-                                lineHeight: '18px',
-                                color: '#fff',
-                                pointerEvents: 'none',
-                                background:
-                                  similar.baseName === it.path.slice(it.path.lastIndexOf('/') + 1)
-                                    ? 'var(--tt-accent, #1668dc)'
-                                    : 'rgba(0,0,0,.62)',
-                              }}
-                              title={`与基准图距离 ${similar.dist.get(it.path)}（≤10 判相似）`}
-                            >
-                              {similar.baseName === it.path.slice(it.path.lastIndexOf('/') + 1)
-                                ? '基准'
-                                : `d=${similar.dist.get(it.path)}`}
-                            </span>
-                          )}
-                          <div
-                            style={{
-                              fontSize: 12,
-                              padding: '4px 6px',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {it.path.slice(it.path.lastIndexOf('/') + 1)}
-                          </div>
-                        </button>
-                      </Dropdown>
-                    );
-                  })}
+                  {row.dir === '' ? '（根目录）' : row.dir}
+                  {row.count !== undefined ? ` · ${row.count}` : ''}
                 </div>
               );
-            })}
-          </div>
+            }
+            const fill = view.layout !== 'grid';
+            return (
+              <div
+                key={vi.key}
+                ref={virtualizer.measureElement}
+                data-index={vi.index}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: `translateY(${vi.start}px)`,
+                  display: 'grid',
+                  gridTemplateColumns: fill
+                    ? `repeat(${geo.columns}, minmax(0, 1fr))`
+                    : `repeat(${geo.columns}, ${geo.cellW}px)`,
+                  gap: 8,
+                }}
+              >
+                {(row.items ?? []).map((it) => (
+                  <Dropdown
+                    key={it.path}
+                    trigger={['contextMenu']}
+                    menu={mediaMenu(it)}
+                    overlayStyle={{ fontSize: 12 }}
+                  >
+                    <div
+                      style={{ minWidth: 0 }}
+                      onKeyDown={(e) => {
+                        // 键盘可达：Shift+F10 与菜单键都当「在此处右键」
+                        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          e.currentTarget.dispatchEvent(
+                            new MouseEvent('contextmenu', {
+                              bubbles: true,
+                              clientX: r.left + 24,
+                              clientY: r.top + 24,
+                            }),
+                          );
+                        }
+                      }}
+                    >
+                      <MediaCard
+                        projectId={projectId}
+                        item={it}
+                        thumb={thumbs.states.get(it.path)}
+                        width={geo.cellW}
+                        height={geo.cellH}
+                        fit={view.fit}
+                        layout={view.layout}
+                        shortMaxSec={shortMaxSec}
+                        reducedMotion={reducedMotion}
+                        multiMode={multiMode}
+                        selected={selectedSet.has(it.path)}
+                        onOpen={() => openLightboxItem(it)}
+                        onToggleSelect={(mods) => toggleSelect(it.path, mods, gridOrder)}
+                      />
+                    </div>
+                  </Dropdown>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      data-testid="media-tab"
+    >
+      <MediaToolbar
+        showTreeToggle={showTree}
+        treeOpen={treeOpen}
+        onToggleTree={() => {
+          stopAllCardPreviews();
+          setTreeOpen((v) => !v);
+        }}
+        shownCount={visibleMedia.length}
+        totalCount={allItems.length}
+        kind={kindFilter}
+        onKindChange={changeKind}
+        color={colorFilter}
+        onColorChange={changeColor}
+        colorCounts={colorCounts}
+        search={search}
+        onSearchChange={setSearch}
+        multiMode={multiMode}
+        onMultiModeChange={changeMultiMode}
+        view={view}
+        onViewChange={(patch) => setView((prev) => ({ ...prev, ...patch }))}
+        isFull={isFull}
+        onToggleFull={toggleFull}
+        scrollRef={containerRef}
+        onFindSimilar={() => {
+          if (singleSelected !== null && singleSelected.kind !== 'audio') void findSimilar(singleSelected);
+        }}
+        findSimilarDisabled={!canFindSimilar}
+      />
+
+      {chips.length > 0 && (
+        <div className="tt-media-chips" data-testid="media-filter-chips">
+          {chips.map((c) => (
+            <Tag key={c.key} closable onClose={() => clearChip(c.key)} data-testid={`media-chip-${c.key}`}>
+              {c.label}
+            </Tag>
+          ))}
+          <Button size="small" type="link" onClick={clearAllFilters} data-testid="media-clear-all">
+            全部清除
+          </Button>
+        </div>
+      )}
+
+      <div style={{ flex: 1, minHeight: 0 }} data-testid="media-body">
+        {showTree && treeOpen ? (
+          <PaneSplit
+            sizeKey="mediaTreeWidth"
+            defaultSize={268}
+            min={220}
+            max={480}
+            left={
+              <MediaTree
+                projectId={projectId}
+                items={allItems}
+                scope={scope}
+                onScopeChange={changeScope}
+                search={search}
+                onSearchChange={setSearch}
+                activePath={
+                  lightboxIndex !== null && lightboxItems[lightboxIndex] !== undefined
+                    ? (lightboxItems[lightboxIndex]?.path ?? null)
+                    : null
+                }
+                onOpenFile={openLightboxItem}
+                multiMode={multiMode}
+                selectedPaths={selectedSet}
+                onToggleSelectFile={(path, mods) => toggleSelect(path, mods, treeFileOrder)}
+                filterHint={
+                  colorFilter !== null || similar !== null
+                    ? colorFilter !== null && similar !== null
+                      ? '主色与找相似筛选中，网格仅显示命中项'
+                      : colorFilter !== null
+                        ? '主色筛选中，网格仅显示命中项'
+                        : '找相似筛选中，网格仅显示命中项'
+                    : null
+                }
+              />
+            }
+            right={grid}
+            testId="media-split"
+          />
+        ) : (
+          grid
         )}
       </div>
-      {lightboxIndex !== null && (
+
+      {/* 底部固定批量操作条（T-170） */}
+      {multiMode && selectedList.length > 0 && (
+        <div className="tt-media-batchbar" data-testid="media-batch-bar">
+          <span className="tt-media-batch-count" data-testid="media-batch-count">
+            已选 {selectedList.length} 项
+          </span>
+          <Button size="small" onClick={copySelectedPaths} data-testid="media-batch-copy">
+            复制路径
+          </Button>
+          <Button
+            size="small"
+            onClick={() => setMcTarget({ items: [...selectedList], mode: 'move' })}
+            data-testid="media-batch-move"
+          >
+            移动到…
+          </Button>
+          <Button size="small" danger onClick={deleteSelected} data-testid="media-batch-delete">
+            删除
+          </Button>
+          <Button size="small" onClick={exportSelectedList} data-testid="media-batch-export">
+            导出清单
+          </Button>
+          <Button size="small" type="text" onClick={clearSelection} data-testid="media-batch-clear">
+            清空
+          </Button>
+        </div>
+      )}
+
+      {mcTarget !== null && (
+        <MoveCopyModal
+          projectId={projectId}
+          items={mcTarget.items}
+          mode={mcTarget.mode}
+          onClose={() => setMcTarget(null)}
+          onDone={() => {
+            clearSelection();
+            reindexAfterMutation();
+          }}
+        />
+      )}
+
+      {lightboxIndex !== null && lightboxItems.length > 0 && (
         <Lightbox
           projectId={projectId}
-          items={items}
-          index={Math.min(lightboxIndex, Math.max(0, shownItems.length - 1))}
+          items={lightboxItems}
+          index={Math.min(lightboxIndex, Math.max(0, lightboxItems.length - 1))}
           onIndexChange={setLightboxIndex}
-          onClose={() => setLightboxIndex(null)}
+          onClose={closeLightbox}
           loop
           thumbs={thumbs.states}
           requestPreview={thumbs.requestPreview}
           onFindSimilar={(item) => void findSimilar(item)}
           findingSimilar={findingSimilar}
+          filteredHint={lightboxExtra !== null}
         />
       )}
     </div>
