@@ -479,6 +479,7 @@ export function MediaCard({
               data-state={audioState}
               aria-label={audioState === 'playing' ? '暂停' : audioState === 'ended' ? '重播' : '播放'}
               onClick={onAudioButton}
+              style={multiMode ? { pointerEvents: 'none' } : undefined}
             >
               {audioState === 'playing' ? (
                 <PauseOutlined />
