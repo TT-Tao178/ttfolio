@@ -160,6 +160,8 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
 
   // ---- FR-15.4 / T-145：派生数据渐进回填（全量清单上算） ----
   const [derivatives, setDerivatives] = useState<Map<string, MediaItem>>(new Map());
+  // 回填完成后的再评估信号：不能用 new Map(prev) 顶替（会改 mergedAll 身份，引发整页无谓重算）
+  const [backfillTick, setBackfillTick] = useState(0);
   const mergedAll = useMemo(() => allItems.map((m) => derivatives.get(m.path) ?? m), [allItems, derivatives]);
   const inflightRef = useRef<Set<string>>(new Set());
   const failedRef = useRef<Set<string>>(new Set());
@@ -195,10 +197,11 @@ export function MediaTab({ projectId }: { projectId: string }): React.JSX.Elemen
         })
         .finally(() => {
           inflightRef.current.delete(item.path);
-          setDerivatives((prev) => new Map(prev));
+          // 触发回填 effect 再评估下一批（失败项走 failedRef 静默）
+          setBackfillTick((t) => t + 1);
         });
     }
-  }, [mergedAll, mediaQuery.isSuccess, projectId, dirPath]);
+  }, [mergedAll, mediaQuery.isSuccess, projectId, dirPath, backfillTick]);
 
   // ---- 可见集合唯一口径（T-165） ----
   const visibleMedia = useMemo(
