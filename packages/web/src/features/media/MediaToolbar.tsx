@@ -140,7 +140,8 @@ export function MediaToolbar({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           data-testid="media-search"
-          style={{ width: 150 }}
+          className="tt-media-search"
+          style={{ width: 110 }}
         />
         <Tooltip title={multiMode ? '退出多选（清空已选）' : '多选：在网格与左树勾选，底部出现批量操作条'}>
           <Button
@@ -199,7 +200,7 @@ export function MediaToolbar({
               disabled={view.layout !== 'grid'}
               onChange={(v: number) => onViewChange({ size: v })}
               tooltip={{ formatter: (v) => `${v ?? ''}px` }}
-              style={{ width: 110, margin: '0 4px' }}
+              style={{ width: 64, margin: '0 3px' }}
               data-testid="media-size-slider"
             />
             <InputNumber
@@ -211,11 +212,10 @@ export function MediaToolbar({
               value={view.size}
               disabled={view.layout !== 'grid'}
               onChange={setSize}
-              style={{ width: 56 }}
+              style={{ width: 46 }}
               data-testid="media-size-input"
               aria-label="缩略图大小（px）"
             />
-            <span style={{ fontSize: 11, opacity: 0.6 }}>px</span>
           </span>
         </Tooltip>
         <Tooltip title={isFull ? '退出全屏（F11）' : '全屏（F11）'}>
@@ -257,9 +257,13 @@ export function MediaToolbar({
             </div>
           }
         >
-          <Tooltip title="更多（自动滚动 / 找相似）">
-            <Button size="small" aria-label="更多" icon={<EllipsisOutlined />} data-testid="media-more-btn" />
-          </Tooltip>
+          <Button
+            size="small"
+            title="更多（自动滚动 / 找相似）"
+            aria-label="更多"
+            icon={<EllipsisOutlined />}
+            data-testid="media-more-btn"
+          />
         </Popover>
       </div>
     </div>
