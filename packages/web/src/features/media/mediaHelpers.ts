@@ -131,3 +131,71 @@ export function layoutGeometry(layout: MediaLayout, containerWidth: number, size
   const clamped = Math.min(MEDIA_SIZE_MAX, Math.max(MEDIA_SIZE_MIN, Math.round(size)));
   return { columns: columnsFor(width, clamped), cellW: clamped, cellH: clamped };
 }
+
+// ---------------- T-166：命名拆分 / 时长格式 / 类型判定 ----------------
+
+/** 卡片两行文件名：第一行 stem，第二行后缀/变体（如 01_silver_command_back → stem + back）。 */
+export interface MediaNameParts {
+  /** 第一行：主名（无变体时为完整 stem） */
+  stem: string;
+  /** 第二行：变体后缀；没有可识别变体时为 null（调用方补类型 + 时长） */
+  variant: string | null;
+}
+
+/**
+ * 文件名拆两行（T-166）：去掉扩展名后按 `_` 分段，≥4 段时最后一段视为变体后缀
+ * （01_silver_command_back → 01_silver_command / back）；否则第一行就是完整 stem。
+ */
+export function splitMediaName(fileName: string): MediaNameParts {
+  const dot = fileName.lastIndexOf('.');
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const parts = base.split('_');
+  if (parts.length >= 4) {
+    const last = parts[parts.length - 1] ?? '';
+    if (last !== '' && last.length <= 8) {
+      return { stem: parts.slice(0, -1).join('_'), variant: last };
+    }
+  }
+  return { stem: base, variant: null };
+}
+
+/** 时长格式：m:ss（≥1 小时 h:mm:ss）；null / 非法值返回空串。 */
+export function fmtDuration(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '';
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** 是否动图（gif/webp）：优先用服务端探测结果，未知时按扩展名兜底判定。 */
+export function isAnimatedImage(item: MediaItem): boolean {
+  if (item.kind !== 'image') return false;
+  if (item.animated !== null) return item.animated;
+  const lower = item.path.toLowerCase();
+  return lower.endsWith('.gif') || lower.endsWith('.webp');
+}
+
+/** 是否短片视频（时长已知且 ≤ 阈值秒）；未知时长按「不自动预览」降级。 */
+export function isShortVideo(item: MediaItem, maxSec: number): boolean {
+  if (item.kind !== 'video') return false;
+  if (item.durationMs === null) return false;
+  return item.durationMs <= maxSec * 1000;
+}
+
+/** 卡片第二行文案：变体后缀优先；否则「类型 · 时长」。 */
+export function mediaSubLabel(item: MediaItem): string {
+  const fileName = item.path.slice(item.path.lastIndexOf('/') + 1);
+  const parts = splitMediaName(fileName);
+  if (parts.variant !== null) return parts.variant;
+  const dur = fmtDuration(item.durationMs);
+  return dur === '' ? KIND_LABEL[item.kind] : `${KIND_LABEL[item.kind]} · ${dur}`;
+}
+
+/** 悬停预览延迟（毫秒）：避免鼠标快速掠过触发多路解码（T-166）。 */
+export const MEDIA_HOVER_DELAY_MS = 300;
+/** 卡片底部进度条高度（px）。 */
+export const MEDIA_PREVIEW_BAR_PX = 3;
