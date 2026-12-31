@@ -923,7 +923,12 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
             <Checkbox checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)}>
               <span style={{ fontSize: 12 }}>区分大小写</span>
             </Checkbox>
-            <Button size="small" onClick={applyReplace} disabled={find === ''}>
+            <Button
+              size="small"
+              onClick={applyReplace}
+              disabled={find === ''}
+              data-testid="rename-apply-replace"
+            >
               应用
             </Button>
           </Space>
@@ -1050,7 +1055,12 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           <Divider type="vertical" style={{ margin: '0 2px' }} />
 
           <Space size={6}>
-            <Switch size="small" checked={extEditing} onChange={toggleExtEditing} />
+            <Switch
+              size="small"
+              data-testid="rename-ext-edit"
+              checked={extEditing}
+              onChange={toggleExtEditing}
+            />
             <Typography.Text style={{ fontSize: 12 }}>扩展名并入编辑</Typography.Text>
             <Button size="small" type="text" onClick={undoRule} disabled={history.length === 0 || busy}>
               撤销本次修改
@@ -1083,7 +1093,12 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           </Typography.Text>
           <Divider type="vertical" style={{ margin: '0 2px' }} />
           <Space size={6}>
-            <Switch size="small" checked={autoSuffix} onChange={setAutoSuffix} />
+            <Switch
+              size="small"
+              data-testid="rename-auto-suffix"
+              checked={autoSuffix}
+              onChange={setAutoSuffix}
+            />
             <Typography.Text style={{ fontSize: 12 }}>冲突自动避让（-1 / -2）</Typography.Text>
           </Space>
           {manualSet.size > 0 ? (
