@@ -10,7 +10,7 @@ import {
   filterMediaTree,
   listTreeFiles,
   scopeExists,
-} from './mediaTree';
+} from './mediaTreeModel';
 
 function item(path: string, extra: Partial<MediaItem> = {}): MediaItem {
   const kind = path.endsWith('.mp4') ? 'video' : path.endsWith('.mp3') ? 'audio' : 'image';
