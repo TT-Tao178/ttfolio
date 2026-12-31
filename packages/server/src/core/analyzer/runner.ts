@@ -46,6 +46,7 @@ export async function analyzeProjects(ctx: AppContext, projectIds: string[]): Pr
             },
             markPartial: (): void => {},
           },
+          { thumbsDir: ctx.layout.thumbsDir },
         );
       } catch (err) {
         if ((err as { code?: string }).code === 'CANCELLED') {
