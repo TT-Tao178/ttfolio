@@ -43,6 +43,8 @@ export interface SettingsShape {
   /** 界面动效（hover/指向过渡与动画，用户点名默认开、可在设置关闭） */
   effectsEnabled: boolean;
   watchStabilityMs: number;
+  /** 短视频阈值（秒，T-168）：卡片悬停预览与灯箱短片自动循环的上限，默认 10 */
+  mediaShortMaxSec: number;
   autoSave: boolean;
   trashRetentionDays: number;
   /** 备份快照保留天数（FR-13.11 / T-108）；0 = 智能保留 */
@@ -82,6 +84,9 @@ export interface SettingsShape {
     embedSource?: string;
     /** Markdown 左侧大纲展开状态（默认展开） */
     mdOutlineOpen?: boolean;
+    /** 媒体资源树宽度与展开状态（T-164） */
+    mediaTreeWidth?: number;
+    mediaTreeOpen?: boolean;
   };
   /** 自定义「我的视图」（FR-4.11 / KNOWN-GAPS #5） */
   customViews: CustomView[];
@@ -94,6 +99,7 @@ export const DEFAULT_SETTINGS: SettingsShape = {
   watchEnabled: false,
   effectsEnabled: true,
   watchStabilityMs: 300,
+  mediaShortMaxSec: 10,
   autoSave: false,
   trashRetentionDays: 30,
   backupKeepDays: 0,
@@ -127,6 +133,7 @@ const SERVER_KEY: Record<string, string> = {
   watchEnabled: 'watch_enabled',
   effectsEnabled: 'effects_enabled',
   watchStabilityMs: 'watch_stability_ms',
+  mediaShortMaxSec: 'media_short_max_sec',
   autoSave: 'auto_save',
   trashRetentionDays: 'trash_retention_days',
   backupKeepDays: 'backup_keep_days',
