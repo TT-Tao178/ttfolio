@@ -49,19 +49,33 @@ export interface MediaReplaceEntry {
   probedAt?: string | null;
 }
 
-/** 全量重写（分析器事务内调用）：重分析幂等，文件消失即从索引移除。 */
+/**
+ * 全量重写（分析器事务内调用）：重分析幂等，文件消失即从索引移除。
+ * phash / colors_json 是前端逐张解码算出的派生数据、不是分析产物 → 按路径快照后带回，
+ * 避免重分析（含打开项目时的 7 天静默重分析）把主色筛选与「找相似」清空。
+ */
 export function replaceMediaFiles(
   db: Database.Database,
   projectId: string,
   files: MediaReplaceEntry[],
 ): void {
+  const prev = new Map<string, { phash: string | null; colors: string | null }>();
+  for (const r of getAll<{ path: string; phash: string | null; colors_json: string | null }>(
+    db,
+    'SELECT path, phash, colors_json FROM media_files WHERE project_id = ?',
+    [projectId],
+  )) {
+    if (r.phash !== null || r.colors_json !== null)
+      prev.set(r.path, { phash: r.phash, colors: r.colors_json });
+  }
   run(db, 'DELETE FROM media_files WHERE project_id = ?', [projectId]);
   const ins = db.prepare(
     `INSERT INTO media_files
-      (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at, phash, colors_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const f of files) {
+    const old = prev.get(f.rel);
     ins.run(
       ulid(),
       projectId,
@@ -77,6 +91,8 @@ export function replaceMediaFiles(
       f.poster ?? null,
       f.posterKey ?? null,
       f.probedAt ?? null,
+      old?.phash ?? null,
+      old?.colors ?? null,
     );
   }
 }
