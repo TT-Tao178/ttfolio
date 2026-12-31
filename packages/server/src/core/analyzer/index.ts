@@ -19,6 +19,8 @@ import { buildMatcher } from '../search.js';
 import type { SseHub } from '../sse.js';
 import { patchProject } from '../../db/repo/projectsRepo.js';
 import { upsertArchive } from '../../db/repo/docsRepo.js';
+import { logActivity } from '../../db/repo/metaRepo.js';
+import { fillMediaMetadata } from '../mediaProbe.js';
 import { mediaKindOf } from '../media.js';
 import { ulid } from '../ulid.js';
 
@@ -72,6 +74,7 @@ export async function analyzeProject(
   project: { id: string; dirPath: string; typeSource: string; defaultArchDir: string },
   sse: SseHub,
   ctx: TaskContext,
+  opts?: { thumbsDir?: string },
 ): Promise<AnalyzeRunResult> {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
@@ -104,6 +107,14 @@ export async function analyzeProject(
     kind: 'image' | 'video' | 'audio';
     bytes: number;
     mtime: string | null;
+    w: number | null;
+    h: number | null;
+    durationMs: number | null;
+    hasAudio: boolean | null;
+    animated: boolean | null;
+    poster: string | null;
+    posterKey: string | null;
+    probedAt: string | null;
   }> = [];
 
   // 全盘/超大目录护栏：到上限就停，标记"部分"，避免一次登记把机器拖死几小时
@@ -170,7 +181,20 @@ export async function analyzeProject(
       if (ASSET_EXTS.has(ext)) assetBytes += size;
       const mediaKind = mediaKindOf(e.name);
       if (mediaKind !== null) {
-        mediaFiles[mediaFiles.length] = { rel, kind: mediaKind, bytes: size, mtime: mtimeIso };
+        mediaFiles[mediaFiles.length] = {
+          rel,
+          kind: mediaKind,
+          bytes: size,
+          mtime: mtimeIso,
+          w: null,
+          h: null,
+          durationMs: null,
+          hasAudio: null,
+          animated: null,
+          poster: null,
+          posterKey: null,
+          probedAt: null,
+        };
       }
 
       const lower = e.name.toLowerCase();
@@ -312,6 +336,50 @@ export async function analyzeProject(
     });
   }
 
+  // ---- 媒体探测（T-168）：时长 / 宽高 / 音轨 / 动图 / 首帧封面 ----
+  // 缺 ffprobe/ffmpeg 时不报错：字段留空、记一条活动日志备注，媒体页按「未知不自动预览」降级。
+  let oldPosterKeys = new Map<string, string | null>();
+  try {
+    const oldRows = db
+      .prepare<[string], { path: string; poster_key: string | null }>(
+        'SELECT path, poster_key FROM media_files WHERE project_id = ?',
+      )
+      .all(project.id);
+    oldPosterKeys = new Map(oldRows.map((r) => [r.path, r.poster_key]));
+  } catch {
+    oldPosterKeys = new Map();
+  }
+  if (mediaFiles.length > 0) {
+    const probeRes = await fillMediaMetadata(
+      root,
+      project.id,
+      opts?.thumbsDir ?? null,
+      mediaFiles,
+      oldPosterKeys,
+      { checkCancelled: () => ctx.checkCancelled() },
+    );
+    for (const m of mediaFiles) {
+      const f = probeRes.fills.get(m.rel);
+      if (f === undefined) continue;
+      m.w = f.w;
+      m.h = f.h;
+      m.durationMs = f.durationMs;
+      m.hasAudio = f.hasAudio;
+      m.animated = f.animated;
+      m.poster = f.poster;
+      m.posterKey = f.posterKey;
+      m.probedAt = f.probedAt;
+    }
+    if (probeRes.missingTools.length > 0) {
+      logActivity(db, {
+        kind: 'media.probe.skipped',
+        level: 'L1',
+        projectId: project.id,
+        detail: { missingTools: probeRes.missingTools, files: mediaFiles.length },
+      });
+    }
+  }
+
   const durationMs = Date.now() - t0;
   const finishedAt = new Date().toISOString();
 
@@ -365,12 +433,31 @@ export async function analyzeProject(
 
   // 派生数据分块写：每块一个事务，块间 await 让出事件循环（幂等：先删后插，失败下次重跑）
   const insMedia = db.prepare(
-    'INSERT INTO media_files (id, project_id, path, kind, bytes, mtime) VALUES (?, ?, ?, ?, ?, ?)',
+    `INSERT INTO media_files
+       (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (let i = 0; i < mediaFiles.length; i += 1000) {
     const chunk = mediaFiles.slice(i, i + 1000);
     db.transaction(() => {
-      for (const m of chunk) insMedia.run(ulid(), project.id, m.rel, m.kind, m.bytes, m.mtime);
+      for (const m of chunk) {
+        insMedia.run(
+          ulid(),
+          project.id,
+          m.rel,
+          m.kind,
+          m.bytes,
+          m.mtime,
+          m.w,
+          m.h,
+          m.durationMs,
+          m.hasAudio === null ? null : m.hasAudio ? 1 : 0,
+          m.animated === null ? null : m.animated ? 1 : 0,
+          m.poster,
+          m.posterKey,
+          m.probedAt,
+        );
+      }
     })();
     if (i + 1000 < mediaFiles.length) await yieldToLoop();
   }
