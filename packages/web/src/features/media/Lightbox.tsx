@@ -108,16 +108,22 @@ export function Lightbox({
     };
   }, []);
 
-  // 换条目重置视图，并按需请求 p 档预览（图片）
+  const currentPath = item?.path ?? '';
+  const requestPreviewRef = useRef(requestPreview);
+  requestPreviewRef.current = requestPreview;
+
+  // 换条目重置视图，并按需请求 p 档预览（图片）。
+  // 只以条目路径为依赖：items 数组身份会随派生数据回填变化，进依赖会把动图重播计数等状态反复清零。
   useEffect(() => {
     setScale(null);
     setOffset({ x: 0, y: 0 });
     setShowOriginal(false);
     setPlaying(false);
     setAnimNonce(0);
-    const it = items[index];
-    if (it !== undefined && it.kind === 'image') requestPreview(it.path);
-  }, [index, items, requestPreview]);
+    const cur = items.find((m) => m.path === currentPath);
+    if (cur !== undefined && cur.kind === 'image') requestPreviewRef.current(cur.path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath]);
 
   const replayCurrent = useCallback((): void => {
     if (phase === 'video-short' || phase === 'video-long' || phase === 'audio') {
