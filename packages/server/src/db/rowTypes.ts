@@ -251,6 +251,12 @@ export interface MediaFileRow {
   w: number | null;
   h: number | null;
   duration_ms: number | null;
+  /** T-168：音轨 / 动图 / 首帧封面（poster 为数据目录文件名，poster_key 为 path|mtime|size 指纹） */
+  has_audio: number | null;
+  animated: number | null;
+  poster: string | null;
+  poster_key: string | null;
+  probed_at: string | null;
   /** 派生数据（FR-15.4 / T-145）：主色 12 桶占比 JSON / aHash 64bit 十六进制 */
   colors_json: string | null;
   phash: string | null;
