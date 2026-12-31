@@ -473,6 +473,31 @@ export function SettingsPage({ anchor = null }: { anchor?: string | null }): Rea
           </Card>
         </SectionAnchor>
 
+        <SectionAnchor id="media">
+          <Card size="small" title={sectionTitle('media')}>
+            <Form layout="inline">
+              <Form.Item label="短视频阈值（秒）">
+                <span data-testid="set-media-short-max">
+                  <InputNumber
+                    min={1}
+                    max={600}
+                    value={settings.mediaShortMaxSec}
+                    onChange={(v) => {
+                      if (typeof v === 'number' && Number.isFinite(v)) {
+                        setSetting('mediaShortMaxSec', Math.round(v));
+                      }
+                    }}
+                  />
+                </span>
+              </Form.Item>
+            </Form>
+            <p style={{ fontSize: 12, opacity: 0.65, marginTop: 8, marginBottom: 0 }}>
+              不超过该时长的视频按「短片」处理：卡片悬停静音循环预览、灯箱打开即静音循环播放；
+              更长的按「长片」只显示封面与时长，打开不自动播放、默认不循环。改动即时生效，无需重新分析。
+            </p>
+          </Card>
+        </SectionAnchor>
+
         <SectionAnchor id="data">
           <Card size="small" title={sectionTitle('data')}>
             <Descriptions column={1} size="small" bordered>
