@@ -446,7 +446,7 @@ export const fsRoutes: FastifyPluginAsync = async (app) => {
         mtime?: string;
       }> = [];
       for (const e of all.slice(0, LIMIT)) {
-        if (!showHidden && e.name.startsWith('.')) {
+        if (!showHidden && e.name.charAt(0) === '.') {
           hiddenCount += 1;
           continue;
         }
