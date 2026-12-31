@@ -1,5 +1,5 @@
 /** 媒体仓储（FR-13.5 / T-099，EN-7：SQL 收敛于此）。
- * 只记路径与元数据（bytes/mtime + 预留 w/h/duration），不复制媒体本体。 */
+ * 只记路径与元数据（bytes/mtime + w/h/duration/hasAudio/animated/poster），不复制媒体本体。 */
 import type { MediaItem, MediaKind } from '@ttfolio/shared';
 import type Database from 'better-sqlite3';
 import { getAll, run } from '../sql.js';
@@ -25,22 +25,60 @@ function mapItem(r: MediaFileRow): MediaItem {
     w: r.w,
     h: r.h,
     durationMs: r.duration_ms,
+    hasAudio: r.has_audio === null ? null : r.has_audio === 1,
+    animated: r.animated === null ? null : r.animated === 1,
+    poster: r.poster,
     phash: r.phash,
     colors,
   };
+}
+
+/** 分析器写入的媒体行（T-168：除路径外可带探测元数据与首帧封面）。 */
+export interface MediaReplaceEntry {
+  rel: string;
+  kind: MediaKind;
+  bytes: number;
+  mtime: string | null;
+  w?: number | null;
+  h?: number | null;
+  durationMs?: number | null;
+  hasAudio?: boolean | null;
+  animated?: boolean | null;
+  poster?: string | null;
+  posterKey?: string | null;
+  probedAt?: string | null;
 }
 
 /** 全量重写（分析器事务内调用）：重分析幂等，文件消失即从索引移除。 */
 export function replaceMediaFiles(
   db: Database.Database,
   projectId: string,
-  files: Array<{ rel: string; kind: MediaKind; bytes: number; mtime: string | null }>,
+  files: MediaReplaceEntry[],
 ): void {
   run(db, 'DELETE FROM media_files WHERE project_id = ?', [projectId]);
   const ins = db.prepare(
-    'INSERT INTO media_files (id, project_id, path, kind, bytes, mtime) VALUES (?, ?, ?, ?, ?, ?)',
+    `INSERT INTO media_files
+      (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  for (const f of files) ins.run(ulid(), projectId, f.rel, f.kind, f.bytes, f.mtime);
+  for (const f of files) {
+    ins.run(
+      ulid(),
+      projectId,
+      f.rel,
+      f.kind,
+      f.bytes,
+      f.mtime,
+      f.w ?? null,
+      f.h ?? null,
+      f.durationMs ?? null,
+      f.hasAudio === null || f.hasAudio === undefined ? null : f.hasAudio ? 1 : 0,
+      f.animated === null || f.animated === undefined ? null : f.animated ? 1 : 0,
+      f.poster ?? null,
+      f.posterKey ?? null,
+      f.probedAt ?? null,
+    );
+  }
 }
 
 export function listMedia(db: Database.Database, projectId: string): MediaItem[] {
