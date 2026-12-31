@@ -379,7 +379,11 @@ export function startUserContentServer(ctx: AppContext): Promise<number> {
         return reply;
       }
       const buf = await fsp.readFile(full);
-      reply.header('Content-Type', name.endsWith('.webp') ? 'image/webp' : 'image/png');
+      // 后缀 → MIME：webp 两档缩略图 / T-168 首帧封面 jpg / 旧版 png
+      reply.header(
+        'Content-Type',
+        name.endsWith('.webp') ? 'image/webp' : name.endsWith('.jpg') ? 'image/jpeg' : 'image/png',
+      );
       reply.header('Cache-Control', 'private, max-age=31536000, immutable');
       reply.header('ETag', etag);
       reply.header('X-Content-Type-Options', 'nosniff');
