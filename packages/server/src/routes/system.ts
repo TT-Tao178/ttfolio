@@ -153,6 +153,11 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
       watchEnabled: (all[SETTING_KEYS.watchEnabled] ?? '0') === '1',
       effectsEnabled: (all[SETTING_KEYS.effectsEnabled] ?? '1') === '1',
       watchStabilityMs: Number(all[SETTING_KEYS.watchStabilityMs] ?? '300'),
+      // 短视频阈值（秒，T-168）：默认 10；卡片悬停预览与灯箱短片自动循环共用
+      mediaShortMaxSec: (() => {
+        const n = Number(all['media_short_max_sec'] ?? '10');
+        return Number.isFinite(n) && n >= 1 && n <= 600 ? Math.round(n) : 10;
+      })(),
       autoSave: (all[SETTING_KEYS.autoSave] ?? '0') === '1',
       trashRetentionDays: Number(all[SETTING_KEYS.trashRetentionDays] ?? String(TRASH_RETENTION_DAYS)),
       backupKeepDays: Number(all['backup_keep_days'] ?? '0'),
@@ -200,6 +205,11 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
         // 体检附带：Number(v) 可能 NaN，NaN 落库会让 chokidar awaitWriteFinish 参数非法
         const n = Number(v);
         return String(Number.isFinite(n) && n >= 50 ? Math.round(n) : 300);
+      },
+      media_short_max_sec: (v) => {
+        // 短视频阈值（秒）：1..600，非法值回落默认 10
+        const n = Number(v);
+        return String(Number.isFinite(n) && n >= 1 && n <= 600 ? Math.round(n) : 10);
       },
       auto_save: (v) => (v === true || v === 'true' ? '1' : '0'),
       trash_retention_days: (v) => {
@@ -300,6 +310,7 @@ export const systemRoutes: FastifyPluginAsync = async (app) => {
     'watch_enabled',
     'effects_enabled',
     'watch_stability_ms',
+    'media_short_max_sec',
     'auto_save',
     'card_sort',
     'show_ignored',
