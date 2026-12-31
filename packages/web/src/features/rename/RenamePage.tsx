@@ -206,6 +206,8 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   const [dir, setDir] = useState(link?.dir ?? (link === null ? initialPath : ''));
   /** 深链带来的已选项：只在第一次建表时生效 */
   const pendingSelect = useRef<string[] | null>(link !== null && link.select.length > 0 ? link.select : null);
+  /** 未选目录前不预加载任何目录（FR-17.1 空态）；入口带目录或用户选过目录后才开始列 */
+  const [ready, setReady] = useState(link !== null || initialPath !== '');
 
   const [rows, setRows] = useState<Row[]>([]);
   const rowsRef = useRef<Row[]>([]);
@@ -257,7 +259,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
 
   const tree = useQuery({
     queryKey: ['rename-entries', projectId, dir, showHidden, showIgnored],
-    enabled: projectId !== '',
+    enabled: projectId !== '' && ready,
     queryFn: () =>
       api.get<EntriesResp>(
         `/api/fs/entries?projectId=${encodeURIComponent(projectId)}&path=${encodeURIComponent(dir)}` +
@@ -530,6 +532,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
   const clearSelection = (): void => setSelectedKeys(new Set());
 
   const reload = (): void => {
+    setReady(true);
     forceReset.current = true;
     setBatchIds([]);
     setLastFailed([]);
@@ -558,6 +561,7 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
       setLastFailed([]);
       setUndoFailed([]);
       setFailedByName(new Map());
+      setReady(true);
       setDir(rel);
     } catch {
       message.info('当前环境调不起系统目录选择器，请直接输入项目内相对目录');
@@ -1148,93 +1152,141 @@ export function RenamePage({ projectId, initialPath }: { projectId: string; init
           />
         ) : null}
 
-        <div data-testid="rp-table-wrap" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-          <Table<Row>
-            size="small"
-            rowKey="key"
-            // 分页是性能手段：一次性渲染 451 行时，每次按键要 ~150ms；
-            // 每页 100 行后单页重渲染量降到 1/4.5，打字才跟手（状态仍存在全量 rows 里）
-            pagination={{
-              defaultPageSize: 100,
-              pageSizeOptions: [50, 100, 200, 500],
-              showSizeChanger: true,
-              size: 'small',
-              showTotal: (t) => `共 ${t} 项`,
-              // 分页放表格右上角：放在底部会被内部滚动区吃掉，用户根本看不到
-              position: ['topRight'],
-            }}
-            rowSelection={{
-              selectedRowKeys: rows.filter((r) => selectedKeys.has(r.key)).map((r) => r.key),
-              onChange: (keys) => setSelectedKeys(new Set(keys.map((k) => String(k)))),
-              preserveSelectedRowKeys: true,
-              columnWidth: 34,
-            }}
-            dataSource={rows}
-            loading={tree.isLoading}
-            rowClassName={(r) => {
-              if (statusOf(r).tone === 'error') return 'rp-row-error';
-              if (fullOf(r) !== r.name) return 'rp-row-dirty';
-              return '';
-            }}
-            locale={{
-              emptyText: (
-                <div style={{ padding: '28px 0', color: token.colorTextTertiary, fontSize: 12 }}>
-                  这个目录下没有可改名的{kind === 'dir' ? '文件夹' : '文件'}
-                  <div style={{ marginTop: 4 }}>换个目录再点「列出」，或把目录留空看项目根。</div>
-                </div>
-              ),
-            }}
-            columns={[
-              {
-                title: '原名',
-                dataIndex: 'name',
-                width: '36%',
-                render: (v: string, r) => (
-                  <Space size={6}>
-                    <Typography.Text
-                      style={{
-                        fontFamily: 'Consolas, monospace',
-                        fontSize: 12,
-                        color: token.colorTextSecondary,
-                      }}
-                    >
-                      {v}
-                    </Typography.Text>
-                    {r.symlink === true ? (
-                      <Tooltip title="这是符号链接，改名只改链接本身，不会动它指向的目标">
-                        <Tag color="warning" style={{ marginInlineEnd: 0 }}>
-                          链接
-                        </Tag>
-                      </Tooltip>
-                    ) : null}
-                  </Space>
+        {ready ? (
+          <div data-testid="rp-table-wrap" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            <Table<Row>
+              size="small"
+              rowKey="key"
+              // 分页是性能手段：一次性渲染 451 行时，每次按键要 ~150ms；
+              // 每页 100 行后单页重渲染量降到 1/4.5，打字才跟手（状态仍存在全量 rows 里）
+              pagination={{
+                defaultPageSize: 100,
+                pageSizeOptions: [50, 100, 200, 500],
+                showSizeChanger: true,
+                size: 'small',
+                showTotal: (t) => `共 ${t} 项`,
+                // 分页放表格右上角：放在底部会被内部滚动区吃掉，用户根本看不到
+                position: ['topRight'],
+              }}
+              rowSelection={{
+                selectedRowKeys: rows.filter((r) => selectedKeys.has(r.key)).map((r) => r.key),
+                onChange: (keys) => setSelectedKeys(new Set(keys.map((k) => String(k)))),
+                preserveSelectedRowKeys: true,
+                columnWidth: 34,
+              }}
+              dataSource={rows}
+              loading={tree.isLoading}
+              rowClassName={(r) => {
+                if (statusOf(r).tone === 'error') return 'rp-row-error';
+                if (fullOf(r) !== r.name) return 'rp-row-dirty';
+                return '';
+              }}
+              locale={{
+                emptyText: (
+                  <div style={{ padding: '28px 0', color: token.colorTextTertiary, fontSize: 12 }}>
+                    这个目录下没有可改名的{kind === 'dir' ? '文件夹' : '文件'}
+                    <div style={{ marginTop: 4 }}>换个目录再点「列出」，或把目录留空看项目根。</div>
+                  </div>
                 ),
-              },
-              {
-                title: '新名',
-                width: '40%',
-                render: (_v, r) => (
-                  <NameCell
-                    row={r}
-                    extEditing={extEditing}
-                    readOnly={oversize}
-                    onChange={onDraft}
-                    onKeyDown={onCellKeyDown}
-                    extColor={token.colorTextTertiary}
-                  />
-                ),
-              },
-              {
-                title: '状态',
-                width: '24%',
-                render: (_v, r) => {
-                  const st = statusOf(r);
-                  return <StatusCell label={st.label} tone={st.tone} hint={st.hint} />;
+              }}
+              columns={[
+                {
+                  title: '原名',
+                  dataIndex: 'name',
+                  width: '36%',
+                  render: (v: string, r) => (
+                    <Space size={6}>
+                      <Typography.Text
+                        style={{
+                          fontFamily: 'Consolas, monospace',
+                          fontSize: 12,
+                          color: token.colorTextSecondary,
+                        }}
+                      >
+                        {v}
+                      </Typography.Text>
+                      {r.symlink === true ? (
+                        <Tooltip title="这是符号链接，改名只改链接本身，不会动它指向的目标">
+                          <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                            链接
+                          </Tag>
+                        </Tooltip>
+                      ) : null}
+                    </Space>
+                  ),
                 },
-              },
-            ]}
-          />
-        </div>
+                {
+                  title: '新名',
+                  width: '40%',
+                  render: (_v, r) => (
+                    <NameCell
+                      row={r}
+                      extEditing={extEditing}
+                      readOnly={oversize}
+                      onChange={onDraft}
+                      onKeyDown={onCellKeyDown}
+                      extColor={token.colorTextTertiary}
+                    />
+                  ),
+                },
+                {
+                  title: '状态',
+                  width: '24%',
+                  render: (_v, r) => {
+                    const st = statusOf(r);
+                    return <StatusCell label={st.label} tone={st.tone} hint={st.hint} />;
+                  },
+                },
+              ]}
+            />
+          </div>
+        ) : (
+          <div
+            data-testid="rename-empty"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+            }}
+          >
+            <div
+              style={{
+                border: `1px dashed ${token.colorBorder}`,
+                borderRadius: token.borderRadiusLG,
+                padding: '36px 28px',
+                textAlign: 'center',
+                maxWidth: 460,
+              }}
+            >
+              <Typography.Title level={5} style={{ marginTop: 0 }}>
+                先选择一个目录
+              </Typography.Title>
+              <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+                只会列出所选目录的一层条目（不递归），改名也只改这一层。
+              </Typography.Paragraph>
+              <Space>
+                <Button type="primary" onClick={() => void pickDir()}>
+                  选择目录…
+                </Button>
+                <Button
+                  onClick={() => {
+                    forceReset.current = true;
+                    setDir('');
+                    setReady(true);
+                  }}
+                >
+                  打开项目根
+                </Button>
+              </Space>
+              <div style={{ marginTop: 10, fontSize: 12, color: token.colorTextTertiary }}>
+                也可以在上方「目录」输入项目内相对目录后按回车
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 吸底操作条 */}
         <div
