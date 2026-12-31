@@ -79,7 +79,10 @@ test('行内改名：键盘 Tab/Enter/Esc、确认落盘、撤销复原', async 
   await openRename(page, 'docs');
   await expect(page.locator('.ant-table-tbody tr')).toHaveCount(3, { timeout: 10000 });
 
+  // 行序按 readdir 原名顺序（中文案首字排序），不假定具体哪一行在前，取第一行原名做断言
+  const original = fs.readdirSync(dirOf('docs')).sort();
   const inputs = page.locator('input[data-rename-input]');
+  const firstBase = (await inputs.first().inputValue()).replace(/\.md$/, '');
   await inputs.first().click();
   await page.keyboard.press('End');
   await page.keyboard.type('-改');
@@ -88,10 +91,11 @@ test('行内改名：键盘 Tab/Enter/Esc、确认落盘、撤销复原', async 
   // Tab 移到下一行，输入后 Esc 只回滚当前格
   await page.keyboard.press('Tab');
   await expect(inputs.nth(1)).toBeFocused();
+  const secondBase = await inputs.nth(1).inputValue();
   await page.keyboard.type('-丢');
-  await expect(inputs.nth(1)).toHaveValue('文档-乙-丢');
+  await expect(inputs.nth(1)).toHaveValue(`${secondBase}-丢`);
   await page.keyboard.press('Escape');
-  await expect(inputs.nth(1)).toHaveValue('文档-乙');
+  await expect(inputs.nth(1)).toHaveValue(secondBase);
   // Enter 下移到第三行
   await inputs.nth(1).click();
   await page.keyboard.press('Enter');
@@ -99,11 +103,12 @@ test('行内改名：键盘 Tab/Enter/Esc、确认落盘、撤销复原', async 
 
   await page.locator('button:has-text("确认重命名")').click();
   await expect(page.locator('button:has-text("撤销本次改名")')).toBeEnabled({ timeout: 15000 });
-  expect(fs.readdirSync(dirOf('docs')).filter((n) => n === '文档-甲-改.md')).toHaveLength(1);
+  expect(fs.readdirSync(dirOf('docs'))).toContain(`${firstBase}-改.md`);
+  expect(fs.readdirSync(dirOf('docs')).filter((n) => n.endsWith('-丢.md'))).toHaveLength(0);
 
   await page.locator('button:has-text("撤销本次改名")').click();
   await expect(page.locator('button:has-text("撤销本次改名")')).toBeDisabled({ timeout: 15000 });
-  expect(fs.readdirSync(dirOf('docs')).sort()).toEqual(['文档-丙.md', '文档-乙.md', '文档-甲.md'].sort());
+  expect(fs.readdirSync(dirOf('docs')).sort()).toEqual(original);
 });
 
 test('三向循环改名（A→B→C→A）落盘正确，撤销复原', async ({ page, request }) => {
@@ -193,9 +198,9 @@ test('规则条：替换、撤销本次修改、重置全部', async ({ page, re
     .locator('.ant-table-tbody tr', { hasText: 'edit.md' })
     .locator('input[data-rename-input]');
   await page.getByPlaceholder('查找').fill('e');
-  await page.getByPlaceholder('替换为，留空=删除').fill('E');
+  await page.getByPlaceholder('替换为，留空=删除').fill('X');
   await page.locator('[data-testid="rename-apply-replace"]').click();
-  await expect(edit).toHaveValue('Edit');
+  await expect(edit).toHaveValue('Xdit');
   await expect(page.locator('.ant-table-tbody .ant-tag:has-text("可执行")')).toHaveCount(3);
 
   // 撤销本次修改：回到上一步规则之前的状态
