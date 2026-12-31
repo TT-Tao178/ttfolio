@@ -383,6 +383,21 @@ export async function analyzeProject(
   const durationMs = Date.now() - t0;
   const finishedAt = new Date().toISOString();
 
+  // 媒体派生数据保护（FR-15.4 / T-145）：重分析要整表重写 media_files（下面 DELETE 后重插），
+  // 但 phash / colors_json 是前端逐张解码算出来的、不是分析产物——先按路径快照，插入时带回。
+  // 否则 7 天静默重分析（打开项目时自动触发）或手动「重新分析」会把主色筛选与「找相似」清空。
+  const prevDerivatives = new Map<string, { phash: string | null; colorsJson: string | null }>();
+  try {
+    const prev = db
+      .prepare<[string], { path: string; phash: string | null; colors_json: string | null }>(
+        'SELECT path, phash, colors_json FROM media_files WHERE project_id = ? AND (phash IS NOT NULL OR colors_json IS NOT NULL)',
+      )
+      .all(project.id);
+    for (const r of prev) prevDerivatives.set(r.path, { phash: r.phash, colorsJson: r.colors_json });
+  } catch {
+    /* 快照失败只影响派生保留，不阻断分析 */
+  }
+
   // ---- 写库（T-147：元信息一次事务；派生数据分块写，块间让出事件循环）----
   // 为什么分块：派生数据（媒体/语言统计）动辄几千行，原先一个大事务会整段按住事件循环，
   // 期间 SSE 与 IPC 都会迟滞。拆成 1000 行一块后，最坏停顿降到毫秒级。
@@ -432,15 +447,17 @@ export async function analyzeProject(
   writeMeta();
 
   // 派生数据分块写：每块一个事务，块间 await 让出事件循环（幂等：先删后插，失败下次重跑）
+  // phash / colors_json 取自上方 prevDerivatives 快照（重分析不清派生数据）。
   const insMedia = db.prepare(
     `INSERT INTO media_files
-       (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, project_id, path, kind, bytes, mtime, w, h, duration_ms, has_audio, animated, poster, poster_key, probed_at, phash, colors_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (let i = 0; i < mediaFiles.length; i += 1000) {
     const chunk = mediaFiles.slice(i, i + 1000);
     db.transaction(() => {
       for (const m of chunk) {
+        const prevD = prevDerivatives.get(m.rel);
         insMedia.run(
           ulid(),
           project.id,
@@ -456,6 +473,8 @@ export async function analyzeProject(
           m.poster,
           m.posterKey,
           m.probedAt,
+          prevD?.phash ?? null,
+          prevD?.colorsJson ?? null,
         );
       }
     })();
